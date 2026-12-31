@@ -1,0 +1,54 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Never include your GitLab token, and hide private names and addresses.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you expected too. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Open Devboard
+        2. Choose ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Devboard version
+      description: Run `dpkg -l devboard` to see it.
+      placeholder: 0.5.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Ubuntu version
+      placeholder: "24.04"
+    validations:
+      required: true
+  - type: dropdown
+    id: gitlab
+    attributes:
+      label: Which GitLab?
+      options:
+        - GitLab.com
+        - Self-hosted
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What the terminal prints
+      description: If Devboard doesn't open or stops, start it with `devboard-app` in a terminal and paste what it prints.
+      render: text

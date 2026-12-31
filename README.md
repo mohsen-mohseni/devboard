@@ -131,6 +131,11 @@ packaging/build-deb.sh      # writes dist/devboard_0.5.0_amd64.deb
 | `window/devboard-app` | The native window |
 | `packaging/` | The Ubuntu package |
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with the [contributing guide](.github/CONTRIBUTING.md), and report
+security problems [privately](.github/SECURITY.md).
+
 ## License
 
 Devboard is available under the [MIT License](LICENSE).
