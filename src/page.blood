@@ -15,35 +15,40 @@ pub const PAGE: str = r#"<!doctype html>
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, "DejaVu Sans Mono", monospace }
 * { box-sizing: border-box } [hidden] { display: none !important }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif }
-main { max-width: 1220px; margin: 0 auto; padding: 36px 24px 84px }
+main { max-width: 1900px; margin: 0 auto; padding: 32px clamp(16px, 3vw, 56px) 84px }
 a { color: inherit; text-decoration: none } a:hover { text-decoration: underline; text-underline-offset: 3px }
-button, input, select { font: inherit; color: inherit }
+button, input { font: inherit; color: inherit }
 :focus-visible { outline: 2px solid var(--run); outline-offset: 2px; border-radius: 4px }
 button { background: none; border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; cursor: pointer; white-space: nowrap }
 button:hover { border-color: var(--dim) } button:disabled { opacity: .55; cursor: default }
-input[type=text], input[type=password], input[type=search], .tools select { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; width: 100% }
+input[type=text], input[type=password], input[type=search] { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; width: 100% }
 .dim { color: var(--dim) } .ready { color: var(--ready) } .waiting { color: var(--waiting) } .blocked { color: var(--blocked) } .run { color: var(--run) }
 header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px 24px }
 h1 { font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; margin: 0 0 4px; text-wrap: balance }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none }
 #bell[aria-pressed=true] { color: var(--ready); border-color: currentColor }
 .bar { display: flex; height: 6px; gap: 3px; margin: 22px 0 14px } .bar i { border-radius: 3px; min-width: 6px; background: currentColor }
-.tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none }
+.tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 1px; margin-bottom: -1px; color: var(--dim) }
 .tabs button:hover { color: var(--ink) } .tabs button[aria-pressed=true] { color: var(--ink); font-weight: 600; border-color: var(--ink) } .tabs button:focus-visible { outline-offset: -3px }
 .tabs b { font: 500 12px var(--mono); margin-left: 7px; padding: 1px 7px; border-radius: 9px; background: var(--line); color: var(--ink) }
 .tabs .hot b { background: var(--ink); color: var(--bg) }
 .tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 14px 0 }
-.tools select { margin-left: auto; width: auto; max-width: 260px } .tools input { width: 230px }
+.tools #project { margin-left: auto } .tools input { width: 260px }
+.pick { position: relative } .pick > button { display: flex; align-items: center; gap: 10px; width: 100%; background: var(--panel) } .pick > button > span { overflow: hidden; text-overflow: ellipsis }
+.pick > button::after { content: ''; flex: none; width: 6px; height: 6px; margin: -3px 2px 0 auto; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+.pick ul { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; min-width: 100%; max-width: min(460px, 90vw); max-height: 50vh; overflow: auto; margin: 0; padding: 5px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #0004 }
+.pick li { padding: 6px 30px 6px 11px; border-radius: 6px; cursor: pointer; position: relative; overflow-wrap: anywhere } .pick li:hover, .pick li:focus { background: var(--line); outline: 0 }
+.pick li[aria-selected=true] { font-weight: 600 } .pick li[aria-selected=true]::after { content: '✓'; position: absolute; right: 11px; color: var(--ready) }
 .group { display: flex; flex-wrap: wrap; gap: 4px } .group button { border-color: transparent; color: var(--dim); padding-inline: 10px }
 .group button[aria-pressed=true] { background: var(--panel); border-color: var(--line); color: var(--ink) }
-.row, .cols { display: grid; grid-template-columns: minmax(0, 1fr) 180px 200px 215px; gap: 20px; align-items: center; padding: 13px 18px 13px 21px }
+.row, .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 15%) minmax(190px, 17%) minmax(190px, 17%); gap: 32px; align-items: center; padding: 16px 24px }
 .cols { color: var(--dim); font-size: 13px; padding-block: 0 7px }
 #rows { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; overflow: hidden; margin: 0; padding: 0; list-style: none }
 .row { box-shadow: inset 3px 0 var(--rail) } .row:hover { background: var(--hover) } .row + .row { border-top: 1px solid var(--line) }
 .name { font-weight: 550; overflow-wrap: anywhere } .name .proj, .name .sep { color: var(--dim); font-weight: 400 } .name .sep { margin: 0 6px }
 .sub { font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.meta { margin-top: 3px; font: 12px/1.5 var(--mono) }
+.meta { margin-top: 6px; font: 12.5px/1.6 var(--mono); white-space: normal; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 20px }
 .state { font-weight: 600 }
 .pill { display: inline-block; font-size: 13px; font-weight: 550; padding: 2px 10px; border-radius: 20px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); background: color-mix(in srgb, currentColor 9%, transparent) }
 .jobs { margin-top: 5px; font: 12px/1.6 var(--mono) } .jobs a, .jobs span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .jobs a { color: var(--blocked) }
@@ -57,18 +62,19 @@ h1 { font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em
 kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; background: var(--panel); color: var(--ink) }
 .alert, .stale { border: 1px solid currentColor; border-radius: 8px; padding: 10px 14px; margin: 14px 0 } .alert { color: var(--blocked) } .stale { color: var(--waiting) }
 #status { position: fixed; inset: auto 0 0 0; background: var(--panel); border-top: 1px solid var(--line); font-size: 13px }
-#status > div { max-width: 1220px; margin: 0 auto; padding: 7px 24px; display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: center }
+#status > div { max-width: 1900px; margin: 0 auto; padding: 7px clamp(16px, 3vw, 56px); display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: center }
 #status .item { display: flex; align-items: center; gap: 7px; white-space: nowrap } #status b { font: 500 12px var(--mono) }
 #link { min-width: 84px; font-weight: 550 } #link::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
-.meter { width: 54px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden } .meter i { display: block; height: 100%; width: 0; background: var(--run); transition: width .4s }
-#cpu { min-width: 34px } #net { min-width: 178px }
-#rate { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px } #status .right { margin-left: auto }
+#cpu { min-width: 38px } #mem { min-width: 56px } #net { min-width: 150px }
+#rate button { padding: 3px 9px; background: var(--bg) } #rate ul { top: auto; bottom: calc(100% + 6px) } #status .right { margin-left: auto }
 #login { max-width: 430px; margin: 9vh auto 0 } .brand { font: 600 14px var(--mono); color: var(--ready); margin-bottom: 14px }
 #login label { display: block; margin: 18px 0 5px; font-weight: 550 }
 #login .check { display: flex; gap: 8px; font-weight: 400 } #login a { color: var(--run); text-decoration: underline }
+#login a.make { display: block; margin: 12px 0 6px; padding: 9px 12px; border: 1px solid currentColor; border-radius: 7px; text-align: center; text-decoration: none; font-weight: 550; overflow-wrap: anywhere } #login a.make:hover { background: var(--hover) }
+#login details { font-size: 14px; margin-top: 8px } #login summary { cursor: pointer; color: var(--dim) } #login ol { margin: 8px 0; padding-left: 22px } #login li { margin: 5px 0 }
 #login .go { background: var(--ink); color: var(--bg); width: 100%; padding: 9px; margin-top: 20px; font-weight: 600 }
-@media (max-width: 900px) { .cols, .keys, .meter { display: none } .row { grid-template-columns: 1fr 1fr; gap: 9px 16px } .row > :first-child, .row > :last-child { grid-column: 1 / -1 } .row > * { min-width: 0 }
-  header { flex-wrap: wrap } .actions { justify-content: flex-start } .tools input, .tools select { width: 100%; max-width: none; margin: 0 } main { padding: 22px 14px 130px } #status > div { padding: 7px 14px; gap: 4px 16px } #net { min-width: 0 } }
+@media (max-width: 900px) { .cols, .keys { display: none } .row { grid-template-columns: 1fr 1fr; gap: 9px 16px } .row > :first-child, .row > :last-child { grid-column: 1 / -1 } .row > * { min-width: 0 }
+  header { flex-wrap: wrap } .actions { justify-content: flex-start } .tools input, .tools #project { width: 100%; margin: 0 } main { padding: 22px 14px 130px } #status > div { padding: 7px 14px; gap: 4px 16px } #net { min-width: 0 } }
 </style>
 </head>
 <body>
@@ -79,13 +85,22 @@ kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width
   <p class="dim">Connect GitLab with a read-only token.</p>
   <label for="host">GitLab address</label>
   <input id="host" type="text" value="https://gitlab.com" autocomplete="url" spellcheck="false" required>
+  <a id="make" class="make" target="_blank" rel="noopener noreferrer">Create a token</a>
+  <div class="dim">Opens GitLab with the name and the read_api access already filled in. Press its create button, copy the token and paste it below.</div>
   <label for="token">Access token</label>
   <input id="token" type="password" autocomplete="off" placeholder="glpat-…" required>
-  <p><a id="make" target="_blank" rel="noopener noreferrer">Create a token</a> <span class="dim">(name and read_api scope are filled in)</span></p>
+  <details><summary>The link didn't work?</summary><ol>
+    <li>On an older GitLab, try <a id="makeOld" target="_blank" rel="noopener noreferrer">this address</a> instead.</li>
+    <li>Or in GitLab, select your picture, then <b>Edit profile</b> (or <b>Preferences</b>).</li>
+    <li>Open <b>Access</b> &gt; <b>Personal access tokens</b>, or <b>Access tokens</b> on older versions.</li>
+    <li>Select <b>Add new token</b>, or <b>Generate token</b> &gt; <b>Legacy token</b>.</li>
+    <li>Name it Devboard, choose an end date, and tick only <b>read_api</b>.</li>
+    <li>Create it, copy it at once (GitLab shows it only this time), and paste it above.</li>
+  </ol></details>
   <label class="check"><input id="keep" type="checkbox"> Remember me and keep my last lists for offline use</label>
   <div id="loginError" class="alert" role="alert" hidden></div>
   <button class="go" id="go">Connect</button>
-  <p class="dim">The token stays in this browser. The Devboard server passes it to GitLab and doesn't store it.</p>
+  <p class="dim">The token stays on this computer and is only ever sent to your GitLab.</p>
 </form>
 <section id="board" hidden>
   <header>
@@ -96,38 +111,65 @@ kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width
   <div id="stale" class="stale" role="status" hidden></div>
   <div id="error" class="alert" role="alert" hidden></div>
   <div class="tabs" id="scopes" role="group" aria-label="Which merge requests">
-    <button data-scope="turn">Your turn<b hidden></b></button><button data-scope="mine">Created by me<b hidden></b></button><button data-scope="assigned">Assigned to me<b hidden></b></button><button data-scope="review">To review<b hidden></b></button>
+    <button data-scope="turn">Your turn<b hidden></b></button><button data-scope="mine">Created by me<b hidden></b></button>
   </div>
   <div class="tools">
     <div class="group" id="filters" role="group" aria-label="Filter by state"></div>
-    <select id="project" aria-label="Filter by project"></select>
+    <div class="pick" id="project"></div>
     <input id="find" type="search" placeholder="Find project or title" aria-label="Find project or title">
   </div>
   <div class="cols" aria-hidden="true"><span>Project / merge request</span><span>Pipeline</span><span>Approved by</span><span id="last">Ready to merge</span></div>
   <ul id="rows"></ul>
-  <div class="keys" aria-label="Keyboard shortcuts"><span><kbd>1</kbd>–<kbd>4</kbd> tabs</span><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>/</kbd> find</span><span><kbd>R</kbd> refresh</span></div>
+  <div class="keys" aria-label="Keyboard shortcuts"><span><kbd>1</kbd> <kbd>2</kbd> tabs</span><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>/</kbd> find</span><span><kbd>R</kbd> refresh</span></div>
 </section>
 </main>
 <footer id="status" aria-label="Status"><div>
   <span class="item dim" id="link">Connecting</span>
-  <span class="item" title="Processor use on the computer running Devboard"><span class="dim">CPU</span><span class="meter"><i id="cpuBar"></i></span><b id="cpu">–</b></span>
-  <span class="item" title="Memory in use on the computer running Devboard"><span class="dim">Memory</span><span class="meter"><i id="memBar"></i></span><b id="mem">–</b></span>
-  <span class="item" title="Network traffic on the computer running Devboard"><span class="dim">Network</span><b id="net">–</b></span>
-  <label class="item right"><span class="dim">Refresh every</span><select id="rate">
-    <option value="5">5 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option>
-  </select></label>
+  <span class="item" title="Processor time Devboard is using, as a share of this computer"><span class="dim">CPU</span><b id="cpu">–</b></span>
+  <span class="item" title="Memory Devboard is using"><span class="dim">Memory</span><b id="mem">–</b></span>
+  <span class="item" title="Data Devboard has exchanged with GitLab since it started"><span class="dim">Network used</span><b id="net">–</b></span>
+  <div class="item right"><span class="dim">Refresh every</span><div class="pick" id="rate"></div></div>
 </div></footer>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const link = (url, cls, text) => { if (!/^https?:\/\//.test(url)) return el('span', cls, text); const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
-const STATS_MS = 2000, OFFLINE_RETRY_MS = 30000, LISTS = ['mine', 'assigned', 'review'];
+// A drop-down list in the page's own style. `change` is called with the chosen value.
+function picker(id, label, change) {
+  const box = $(id), button = el('button'), text = el('span'), list = el('ul'), me = { value: '' }; let made = '';
+  button.type = 'button'; button.setAttribute('aria-haspopup', 'listbox'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label); button.append(text); box.append(button, list);
+  const show = on => { list.hidden = !on; button.setAttribute('aria-expanded', on); if (on) (list.querySelector('[aria-selected=true]') || list.firstChild)?.focus(); };
+  const choose = li => { me.set(null, li.dataset.value); show(false); button.focus(); change(me.value); };
+  me.set = (options, value) => {
+    const next = JSON.stringify(options), at = list.contains(document.activeElement) ? document.activeElement.dataset.value : null; me.value = value;
+    if (options && next !== made) { made = next; list.replaceChildren(...options.map(([v, t]) => { const li = el('li', '', t); li.dataset.value = v; li.tabIndex = -1; li.setAttribute('role', 'option'); return li; })); }
+    for (const li of list.children) { const on = li.dataset.value === value; li.setAttribute('aria-selected', on); if (on) { text.textContent = li.textContent; button.setAttribute('aria-label', label + ': ' + li.textContent); } }
+    if (at !== null && !list.hidden) ([...list.children].find(li => li.dataset.value === at) || list.firstChild).focus();
+  };
+  button.onclick = () => show(list.hidden);
+  list.onclick = e => { const li = e.target.closest('li'); if (li) choose(li); };
+  box.onkeydown = e => {
+    if (list.hidden) { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; show(true); }
+    else if (e.key === 'ArrowDown') (document.activeElement.nextSibling || list.firstChild).focus?.();
+    else if (e.key === 'ArrowUp') (document.activeElement.previousSibling || list.lastChild).focus?.();
+    else if (e.key === 'Escape') { show(false); button.focus(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement.dataset.value !== undefined) choose(document.activeElement);
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  };
+  document.addEventListener('pointerdown', e => { if (!box.contains(e.target)) show(false); });
+  box.addEventListener('focusout', e => { if (e.relatedTarget && !box.contains(e.relatedTarget)) show(false); });
+  show(false); return me;
+}
+const STATS_MS = 2000, OFFLINE_RETRY_MS = 30000;
 // Each group is [label, colour, glyph], in the order the rows are sorted.
 const STATES = { ready: ['Ready', 'ready', '✓'], blocked: ['Needs work', 'blocked', '✕'], waiting: ['Waiting', 'waiting', '◷'] };
-const STEPS = { merge: ['To merge', 'ready', '✓'], review: ['To review', 'run', '◉'], fix: ['To fix', 'blocked', '✕'], reply: ['To resolve', 'waiting', '↩'] };
+const STEPS = { merge: ['To merge', 'ready', '✓'], fix: ['To fix', 'blocked', '✕'], reply: ['To resolve', 'waiting', '↩'] };
 const PIPE = { success: ['✓', 'ready', 'Passed'], failed: ['✕', 'blocked', 'Failed'], running: ['◐', 'run', 'Running'], canceled: ['⊘', 'dim', 'Canceled'], canceling: ['⊘', 'dim', 'Canceling'], skipped: ['»', 'dim', 'Skipped'], manual: ['▸', 'waiting', 'Needs manual start'], scheduled: ['◷', 'dim', 'Scheduled'], '': ['–', 'dim', 'No pipeline'] };
-let auth = null, boards = null, scope = 'turn', filter = 'all', project = '', turn = 0, loadedAt = 0, triedAt = 0, busy = false, link_ = '', drawn = '', seen = null;
+let auth = null, board = null, scope = 'turn', filter = 'all', project = '', turn = 0, loadedAt = 0, triedAt = 0, busy = false, link_ = '', drawn = '', seen = null;
+
+const projects = picker('project', 'Filter by project', v => { project = v; if (board) draw(); });
 
 // Until version 0.4 the program was called mrg. Carry its saved sign-in and settings over.
 for (const s of [sessionStorage, localStorage]) for (const k of ['', '.lists', '.rate', '.notify']) {
@@ -138,27 +180,28 @@ const saved = () => { try { return JSON.parse(sessionStorage.getItem('devboard')
 const forget = () => { for (const s of [sessionStorage, localStorage]) for (const k of ['devboard', 'devboard.lists']) s.removeItem(k); };
 // The last lists, kept beside the token so signing out removes both.
 const store = () => localStorage.getItem('devboard') ? localStorage : sessionStorage;
-const savedLists = () => { try { const s = JSON.parse(store().getItem('devboard.lists')); return LISTS.every(k => s.boards[k].rows) ? s : null; } catch { return null; } };
-const keepLists = () => { try { store().setItem('devboard.lists', JSON.stringify({ boards, at: loadedAt })); } catch { /* storage is full: go on without saved lists */ } };
+const savedLists = () => { try { const s = JSON.parse(store().getItem('devboard.lists')); return s.board.rows ? s : null; } catch { return null; } };
+const keepLists = () => { try { store().setItem('devboard.lists', JSON.stringify({ board, at: loadedAt })); } catch { /* storage is full: go on without saved lists */ } };
 const clock = t => { const d = new Date(t), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + time; };
 
 const LINK = { online: ['Online', 'ready', 'GitLab answered the last request'], offline: ['Offline', 'blocked', "GitLab can't be reached"], stopped: ['Devboard stopped', 'blocked', 'The Devboard program is not running'] };
 function setLink(state) {
   if (link_ !== state) { link_ = state; const [t, c, why] = LINK[state]; $('link').className = 'item ' + c; $('link').textContent = t; $('link').title = why; }
-  const off = state !== 'online' && !!boards; $('stale').hidden = !off;
+  const off = state !== 'online' && !!board; $('stale').hidden = !off;
   if (off) $('stale').textContent = (state === 'stopped' ? 'Devboard is not running. Start it to get updates.' : "You're offline.") + ` Showing the list from ${clock(loadedAt)}.`;
 }
 
 function showLogin(message) {
-  turn++; busy = false; boards = seen = null; $('board').hidden = true; $('login').hidden = false; document.title = 'Devboard';
+  turn++; busy = false; board = seen = null; $('board').hidden = true; $('login').hidden = false; document.title = 'Devboard';
   $('loginError').hidden = !message; $('loginError').textContent = message || ''; tokenLink();
 }
+const cleanHost = () => { const h = $('host').value.trim().replace(/\/+$/, ''); return /^https?:\/\//.test(h) ? h : 'https://' + h; };
 function tokenLink() {
-  let h = $('host').value.trim().replace(/\/+$/, ''); if (!/^https?:\/\//.test(h)) h = 'https://' + h;
-  $('make').href = h + '/-/user_settings/personal_access_tokens?name=Devboard&scopes=read_api';
+  const h = cleanHost(), ask = '/personal_access_tokens?name=Devboard&scopes=read_api';
+  $('make').textContent = 'Create a token on ' + (h.replace(/^https?:\/\//, '') || 'GitLab'); $('make').href = h + '/-/user_settings' + ask; $('makeOld').href = h + '/-/profile' + ask;
 }
-async function get(which, a) {
-  const r = await fetch('/api/board/' + which, { headers: { 'Authorization': 'Bearer ' + a.token, 'X-Gitlab-Host': a.host } });
+async function get(a) {
+  const r = await fetch('/api/board', { headers: { 'Authorization': 'Bearer ' + a.token, 'X-Gitlab-Host': a.host } });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(body.error || 'The server answered with error ' + r.status), { status: r.status, offline: body.offline });
   return body;
@@ -166,15 +209,15 @@ async function get(which, a) {
 async function load(manual) {
   const mine = ++turn; busy = true; if (manual) $('refresh').disabled = true;
   try {
-    const got = await Promise.all(LISTS.map(k => get(k, auth))); if (mine !== turn) return;
-    boards = Object.fromEntries(LISTS.map((k, i) => [k, got[i]])); loadedAt = Date.now(); keepLists(); $('error').hidden = true; setLink('online'); draw(); announce();
+    const got = await get(auth); if (mine !== turn) return;
+    board = got; loadedAt = Date.now(); keepLists(); $('error').hidden = true; setLink('online'); draw(); announce();
   } catch (e) {
     if (mine !== turn) return;
     if (e.status === 401) { forget(); auth = null; showLogin(e.message); return; }
     const down = e instanceof TypeError ? 'stopped' : e.offline ? 'offline' : '';
     setLink(down || 'online');
-    $('error').hidden = !!(down && boards); $('error').textContent = down === 'stopped' ? 'The Devboard program is not running. Start it, then refresh.' : e.message;
-    if (!boards) $('headline').textContent = down ? 'Offline, and no saved list yet' : "Couldn't load merge requests";
+    $('error').hidden = !!(down && board); $('error').textContent = down === 'stopped' ? 'The Devboard program is not running. Start it, then refresh.' : e.message;
+    if (!board) $('headline').textContent = down ? 'Offline, and no saved list yet' : "Couldn't load merge requests";
   } finally { if (mine === turn) { busy = false; triedAt = Date.now(); $('refresh').disabled = false; } }
 }
 
@@ -185,21 +228,16 @@ function tell(title, body, url) {
   try { const n = new Notification(title, { body, tag: title + url }); n.onclick = () => { if (/^https?:\/\//.test(url)) window.open(url, '_blank', 'noopener'); else window.focus(); n.close(); }; } catch { /* this browser only allows them from a service worker */ }
 }
 function announce() {
-  const now = new Map(), news = [], me = boards.mine.username;
-  for (const m of [...boards.mine.rows, ...boards.assigned.rows]) {
-    if (now.has(m.url)) continue;
+  const now = new Map(), news = [], me = board.username;
+  for (const m of board.rows) {
     const was = seen?.get(m.url), people = m.approvers.filter(p => p.username !== me);
     // While GitLab re-checks, keep the last answer, or every re-check would announce "ready" again.
     const s = { ready: m.checking ? !!was?.ready : m.verdict.state === 'ready', failed: m.pipeline === 'failed' ? m.pipeline_url || 'failed' : '', by: people.map(p => p.username) };
-    now.set(m.url, s); if (!was || !was.by) continue;
+    now.set(m.url, s); if (!was) continue;
     const name = m.project + ' / ' + m.title, fresh = people.filter(p => !was.by.includes(p.username));
     if (s.failed && s.failed !== was.failed) news.push(['Pipeline failed', name + (m.failed_jobs.length ? '\n' + m.failed_jobs.map(j => j.name).join(', ') : ''), m.url]);
     if (fresh.length) news.push(['Approved by ' + fresh.map(p => p.name).join(', '), name, m.url]);
     if (s.ready && !was.ready) news.push(['Ready to merge', name, m.url]);
-  }
-  for (const m of boards.review.rows) {
-    const asked = m.action?.kind === 'review'; if (!now.has(m.url)) now.set(m.url, { asked });
-    if (seen && asked && !seen.get(m.url)?.asked && !seen.get(m.url)?.by) news.push([(m.author || 'Someone') + ' wants your review', m.project + ' / ' + m.title, m.url]);
   }
   seen = now;
   if (!canNotify()) return;
@@ -209,7 +247,7 @@ $('bell').onclick = async () => {
   if (canNotify()) localStorage.setItem('devboard.notify', 'off');
   else {
     const p = 'Notification' in window ? await Notification.requestPermission() : 'denied';
-    if (p === 'granted') { localStorage.setItem('devboard.notify', 'on'); tell('Notifications are on', "You'll hear about approvals, failed pipelines, review requests and merge requests that become ready.", ''); }
+    if (p === 'granted') { localStorage.setItem('devboard.notify', 'on'); tell('Notifications are on', "You'll hear about approvals, failed pipelines and merge requests that become ready.", ''); }
     else { $('error').hidden = false; $('error').textContent = 'Your browser is blocking notifications for this page. Allow them in its site settings, then try again.'; }
   }
   showBell();
@@ -227,18 +265,13 @@ function face(p) {
 }
 const groups = () => scope === 'turn' ? STEPS : STATES;
 const groupOf = m => scope === 'turn' ? m.action.kind : m.verdict.state;
-function rowsOf(which) {
-  if (which !== 'turn') return boards[which].rows;
-  const all = new Map(); for (const k of LISTS) for (const m of boards[k].rows) if (m.action && !all.has(m.url)) all.set(m.url, m);
-  return [...all.values()];
-}
+const rowsOf = which => which === 'turn' ? board.rows.filter(m => m.action) : board.rows;
 function row(m) {
   const [label, colour, glyph] = groups()[groupOf(m)];
   const li = el('li', 'row'), name = el('div'), title = el('div', 'name'); li.style.setProperty('--rail', `var(--${colour})`);
   const proj = el('span', 'proj', m.project); proj.title = m.project_path;
   title.append(proj, el('span', 'sep', '/'), link(m.url, '', m.title)); title.lastChild.dataset.key = m.url;
-  const by = scope === 'mine' || !m.author ? '' : m.author + ' · ';
-  const sub = el('div', 'sub meta', `!${m.iid} · ${by}${m.source} → ${m.target} · ${ago(m.updated)}`); sub.title = sub.textContent;
+  const sub = el('div', 'sub meta'); sub.append(el('span', '', '!' + m.iid), el('span', '', `${m.source} → ${m.target}`), el('span', '', ago(m.updated)));
   name.append(title, sub);
   const [g, c, t] = PIPE[m.pipeline] || ['◷', 'dim', m.pipeline.replaceAll('_', ' ').replace(/^./, x => x.toUpperCase())];
   const pipe = m.pipeline_url ? link(m.pipeline_url, 'pill ' + c) : el('span', c); pipe.append(el('span', 'glyph', g), ' ' + t);
@@ -262,10 +295,10 @@ function headline(all, ready) {
   return !n ? 'No open merge requests' + here : n === 1 && ready ? 'Your one merge request is ready' : ready === n ? `All ${n} are ready to merge` : `${ready} of ${n} ready to merge`;
 }
 function draw() {
-  const info = boards[scope === 'turn' ? 'mine' : scope], whole = rowsOf(scope), cut = LISTS.some(k => boards[k].truncated && (scope === 'turn' || scope === k));
-  $('stamp').textContent = `${info.name} · ${auth.host.replace(/^https?:\/\//, '')} · updated ${clock(loadedAt)}` + (cut ? ' · only the most recent are shown' : '');
+  const whole = rowsOf(scope);
+  $('stamp').textContent = `${board.name} · ${auth.host.replace(/^https?:\/\//, '')} · updated ${clock(loadedAt)}` + (board.truncated ? ' · only the most recent are shown' : '');
   // Redraw only when something shown has changed, so a fast refresh doesn't disturb a selection.
-  const now = JSON.stringify([boards, scope, filter, project, $('find').value, Math.floor(Date.now() / 60000)]);
+  const now = JSON.stringify([board, scope, filter, project, $('find').value, Math.floor(Date.now() / 60000)]);
   if (now === drawn) return; drawn = now;
   const focused = document.activeElement?.dataset.key;
   for (const b of $('scopes').children) { const n = rowsOf(b.dataset.scope).length, c = b.lastElementChild; c.hidden = false; c.textContent = n; b.classList.toggle('hot', b.dataset.scope === 'turn' && n > 0); }
@@ -273,11 +306,7 @@ function draw() {
   // Every project with an open merge request, by full path since names can repeat between groups.
   const open_ = new Map(); for (const m of whole) open_.set(m.project_path, (open_.get(m.project_path) || 0) + 1);
   if (project && !open_.has(project)) open_.set(project, 0);
-  const option = (value, text) => { const o = el('option', '', text); o.value = value; return o; };
-  const options = [option('', `All projects (${whole.length})`), ...[...open_].sort((a, b) => a[0].localeCompare(b[0])).map(([p, c]) => option(p, `${p} (${c})`))];
-  // Replacing the options would close the list if it's open, so leave them alone when they match.
-  if ([...$('project').options].map(o => o.text).join('\n') !== options.map(o => o.text).join('\n')) $('project').replaceChildren(...options);
-  $('project').value = project;
+  projects.set([['', `All projects (${whole.length})`], ...[...open_].sort((a, b) => a[0].localeCompare(b[0])).map(([p, c]) => [p, `${p} (${c})`])], project);
   const all = whole.filter(m => !project || m.project_path === project), G = groups(), keys = Object.keys(G), count = k => all.filter(m => groupOf(m) === k).length;
   $('headline').textContent = headline(all, all.filter(m => m.verdict.state === 'ready').length);
   $('last').textContent = scope === 'turn' ? 'What to do' : 'Ready to merge';
@@ -287,52 +316,51 @@ function draw() {
   const q = $('find').value.trim().toLowerCase();
   const shown = all.filter(m => (filter === 'all' || groupOf(m) === filter) && (m.project_path + ' / ' + m.project + ' / ' + m.title).toLowerCase().includes(q))
     .sort((a, b) => keys.indexOf(groupOf(a)) - keys.indexOf(groupOf(b)));
-  const empty = all.length ? 'Nothing matches this filter.' : scope === 'turn' ? "You're all caught up. Merge requests appear here when they need your review, a fix or a merge." : 'Nothing is open here right now.';
+  const empty = all.length ? 'Nothing matches this filter.' : scope === 'turn' ? "You're all caught up. Merge requests appear here when they need a fix, a reply or a merge." : 'Nothing is open here right now.';
   $('rows').replaceChildren(...(shown.length ? shown.map(row) : [el('li', 'note', empty)]));
   if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
 function pick(s) {
   scope = s; filter = 'all'; project = ''; for (const b of $('scopes').children) b.setAttribute('aria-pressed', b.dataset.scope === s);
-  if (boards) draw();
+  if (board) draw();
 }
 function open() {
   $('login').hidden = true; $('board').hidden = false; $('error').hidden = $('stale').hidden = true; drawn = ''; showBell();
-  const last = savedLists(); boards = last && last.boards; loadedAt = last ? last.at : 0;
-  if (!boards) { $('headline').textContent = 'Loading merge requests…'; for (const id of ['stamp', 'rows', 'bar', 'filters', 'project']) $(id).replaceChildren(); for (const b of $('scopes').children) b.lastElementChild.hidden = true; }
+  const last = savedLists(); board = last && last.board; loadedAt = last ? last.at : 0;
+  if (!board) { $('headline').textContent = 'Loading merge requests…'; for (const id of ['stamp', 'rows', 'bar', 'filters']) $(id).replaceChildren(); projects.set([['', 'All projects']], ''); for (const b of $('scopes').children) b.lastElementChild.hidden = true; }
   pick('turn'); load(false);
 }
 
 $('host').oninput = tokenLink;
 $('login').onsubmit = async e => {
-  e.preventDefault(); const a = { host: $('host').value.trim(), token: $('token').value.trim() };
-  if (!/^https?:\/\//.test(a.host)) a.host = 'https://' + a.host;
+  e.preventDefault(); const a = { host: cleanHost(), token: $('token').value.trim() };
   $('go').disabled = true; $('go').textContent = 'Connecting…';
-  try { await get('mine', a); auth = a; forget(); ($('keep').checked ? localStorage : sessionStorage).setItem('devboard', JSON.stringify(a)); $('token').value = ''; open(); }
+  try { await get(a); auth = a; forget(); ($('keep').checked ? localStorage : sessionStorage).setItem('devboard', JSON.stringify(a)); $('token').value = ''; open(); }
   catch (err) { showLogin(err instanceof TypeError ? 'The Devboard server is not running. Start it, then try again.' : err.message); }
   finally { $('go').disabled = false; $('go').textContent = 'Connect'; }
 };
 $('out').onclick = () => { forget(); auth = null; showLogin(); };
 $('refresh').onclick = () => load(true);
-$('project').onchange = () => { project = $('project').value; if (boards) draw(); };
-$('find').oninput = () => boards && draw();
+$('find').oninput = () => board && draw();
 $('scopes').onclick = e => { const b = e.target.closest('[data-scope]'); if (b) pick(b.dataset.scope); };
 document.onkeydown = e => {
   const at = document.activeElement;
   if (!auth || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (at === $('find') && e.key === 'Escape') { $('find').value = ''; at.blur(); if (boards) draw(); return; }
-  if (/^(INPUT|SELECT)$/.test(at.tagName)) return;
+  if (at === $('find') && e.key === 'Escape') { $('find').value = ''; at.blur(); if (board) draw(); return; }
+  if (at.tagName === 'INPUT' || at.closest('.pick ul')) return;
   const k = e.key.toLowerCase(), links = [...document.querySelectorAll('.name a')], i = links.indexOf(at);
   if (k === '/') $('find').focus();
-  else if (k >= '1' && k <= '4' && k.length === 1) pick($('scopes').children[k - 1].dataset.scope);
+  else if (k >= '1' && k <= '2' && k.length === 1) pick($('scopes').children[k - 1].dataset.scope);
   else if (k === 'j') links[Math.min(i + 1, links.length - 1)]?.focus();
   else if (k === 'k') links[Math.max(i - 1, 0)]?.focus();
   else if (k === 'r') { if (!busy) load(true); }
   else return;
   e.preventDefault();
 };
-const every = () => $('rate').value * 1000;
-$('rate').onchange = () => localStorage.setItem('devboard.rate', $('rate').value);
-if ([...$('rate').options].some(o => o.value === localStorage.getItem('devboard.rate'))) $('rate').value = localStorage.getItem('devboard.rate');
+const RATES = [['5', '5 seconds'], ['15', '15 seconds'], ['30', '30 seconds'], ['60', '1 minute'], ['300', '5 minutes'], ['900', '15 minutes'], ['1800', '30 minutes'], ['3600', '1 hour']];
+const rate = picker('rate', 'Refresh every', v => localStorage.setItem('devboard.rate', v));
+rate.set(RATES, RATES.some(r => r[0] === localStorage.getItem('devboard.rate')) ? localStorage.getItem('devboard.rate') : '60');
+const every = () => rate.value * 1000;
 const tick = () => { if (auth && !busy && Date.now() - triedAt >= (link_ === 'online' ? every() : Math.min(every(), OFFLINE_RETRY_MS))) load(false); };
 setInterval(tick, 1000); document.onvisibilitychange = tick;
 window.addEventListener('online', () => auth && load(false)); window.addEventListener('offline', () => auth && load(false));
@@ -340,22 +368,19 @@ const size = n => { let u = 0; while (n >= 1000 && u < 4) { n /= 1024; u++; } re
 let before = null;
 async function stats() {
   try {
-    const r = await fetch('/api/system'); if (!r.ok) throw 0;
-    const s = await r.json(), share = s.mem_total ? s.mem_used / s.mem_total : 0;
-    $('mem').textContent = `${size(s.mem_used)} of ${size(s.mem_total)}`; $('memBar').style.width = share * 100 + '%';
-    if (before && s.at_ms > before.at_ms && s.cpu_total > before.cpu_total && s.net_down >= before.net_down && s.net_up >= before.net_up) {
-      const cpu = Math.min(100, Math.max(0, (s.cpu_busy - before.cpu_busy) / (s.cpu_total - before.cpu_total) * 100)), sec = (s.at_ms - before.at_ms) / 1000;
-      $('cpu').textContent = Math.round(cpu) + '%'; $('cpuBar').style.width = cpu + '%';
-      $('net').textContent = `↓ ${size((s.net_down - before.net_down) / sec)}/s  ↑ ${size((s.net_up - before.net_up) / sec)}/s`;
-    }
+    const r = await fetch('/api/usage'); if (!r.ok) throw 0;
+    const s = await r.json(); $('mem').textContent = size(s.memory); $('net').textContent = `↓ ${size(s.net_down)}  ↑ ${size(s.net_up)}`;
+    if (before && s.cpu_total > before.cpu_total) $('cpu').textContent = (Math.min(1, Math.max(0, (s.cpu_used - before.cpu_used) / (s.cpu_total - before.cpu_total))) * 100).toFixed(1) + '%';
     before = s; if (link_ === 'stopped' && auth && !busy) load(false);
   } catch (e) {
-    before = null; for (const id of ['cpu', 'mem', 'net']) $(id).textContent = '–'; $('cpuBar').style.width = $('memBar').style.width = 0;
+    before = null; for (const id of ['cpu', 'mem', 'net']) $(id).textContent = '–';
     if (e instanceof TypeError) setLink('stopped');
   }
   setTimeout(stats, STATS_MS);
 }
 stats();
+// The app window has no tabs to keep a sign-in in, so there it is remembered unless you say otherwise.
+if (/ Devboard\//.test(navigator.userAgent)) $('keep').checked = true;
 auth = saved(); if (auth) { $('host').value = auth.host; open(); } else showLogin();
 </script>
 </body>

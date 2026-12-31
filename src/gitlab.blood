@@ -52,22 +52,6 @@ priv struct Node {
     project: Project,
     head_pipeline: Option<Pipeline>,
     approved_by: Option<People>,
-    author: Option<Person>,
-    reviewers: Option<Reviewers>,
-}
-
-@derive(std.Json)
-priv struct Reviewers { nodes: Vec<Reviewer> }
-
-@derive(std.Json)
-priv struct Reviewer {
-    @std.Json(rename_all: "camelCase") username: str,
-    merge_request_interaction: Option<Interaction>,
-}
-
-@derive(std.Json)
-priv struct Interaction {
-    @std.Json(rename_all: "camelCase") review_state: Option<str>,
 }
 
 @derive(std.Json)
@@ -107,7 +91,6 @@ pub struct Row {
     pub iid: str,
     pub title: str,
     pub url: str,
-    pub author: str,
     pub source: str,
     pub target: str,
     pub updated: str,
@@ -145,16 +128,6 @@ pub struct Refused {
     pub offline: bool = false,
 }
 
-/// Which merge requests to list, as the GraphQL field that holds them.
-pub fn scope_field(scope: str) -> Option<str> {
-    match scope {
-        "mine" => .Some("authoredMergeRequests"),
-        "assigned" => .Some("assignedMergeRequests"),
-        "review" => .Some("reviewRequestedMergeRequests"),
-        _ => .None,
-    }
-}
-
 /// `raw` as an origin such as `https://gitlab.com`. A missing scheme means `https`.
 pub fn clean_host(raw: str, allow_http: bool) -> str fails { Refused } {
     let host = raw.trim()
@@ -173,20 +146,23 @@ pub fn clean_host(raw: str, allow_http: bool) -> str fails { Refused } {
 }
 
 /// `counts` asks for approval counts, which GitLab Community Edition doesn't have.
-priv fn build_query(field: str, after: str, counts: bool) -> str {
+priv fn build_query(after: str, counts: bool) -> str {
     let approvals = if counts { "approvalsRequired approvalsLeft" } else { "" }
     let cursor = if after.is_empty() { "" } else { ", after: ${std.json.encode(after)}" }
-    let fields = "iid title webUrl draft sourceBranch targetBranch updatedAt $approvals detailedMergeStatus resolvableDiscussionsCount resolvedDiscussionsCount project { name fullPath } headPipeline { status path jobs(statuses: [FAILED], retried: false, first: 6) { nodes { name webPath allowFailure } } } approvedBy { nodes { username name } } author { username name } reviewers { nodes { username mergeRequestInteraction { reviewState } } }"
-    "query { currentUser { username name mrs: $field(state: opened, first: 50, sort: UPDATED_DESC$cursor) { pageInfo { hasNextPage endCursor } nodes { $fields } } } }"
+    let fields = "iid title webUrl draft sourceBranch targetBranch updatedAt $approvals detailedMergeStatus resolvableDiscussionsCount resolvedDiscussionsCount project { name fullPath } headPipeline { status path jobs(statuses: [FAILED], retried: false, first: 6) { nodes { name webPath allowFailure } } } approvedBy { nodes { username name } }"
+    "query { currentUser { username name mrs: authoredMergeRequests(state: opened, first: 50, sort: UPDATED_DESC$cursor) { pageInfo { hasNextPage endCursor } nodes { $fields } } } }"
 }
 
-priv fn ask(host: str, token: str, query: str) -> Reply needs { http.Client } fails { Refused } {
+priv fn ask(host: str, token: str, query: str, traffic: Traffic) -> Reply needs { http.Client } fails { Refused } {
+    let body = std.json.encode(Query { query: query.clone() })
     try {
         let req = http.ClientRequest.post("$host/api/graphql")
             .with_header("PRIVATE-TOKEN", token)?
-            .with_json_body(std.json.encode(Query { query: query.clone() }))
+            .with_json_body(body)
             .with_timeout(http.ClientTimeout { connect_ms: 8_000, total_ms: 20_000 })
-        http.Client.execute(req)?.filter_status_ok()?.json<Reply>()?
+        let answer = http.Client.execute(req)?
+        traffic.count(answer.body.len(), body.len())
+        answer.filter_status_ok()?.json<Reply>()?
     } catch {
         http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fail Refused { status: 401, message: "That token contains characters a token can't have. Copy it again." },
         e => fail explain(host, e),
@@ -212,17 +188,7 @@ priv fn origin_of(host: str) -> str {
     host[0..end].clone()
 }
 
-/// The review state of `me`, or empty when `me` isn't a reviewer.
-priv fn review_state(n: Node, me: str) -> str {
-    let .Some(reviewers) = n.reviewers else { return "" }
-    for r in reviewers.nodes {
-        if r.username == me && r.merge_request_interaction is .Some(i) { return i.review_state.clone() ?? "" }
-    }
-    ""
-}
-
-/// `me` is the signed-in user, and `reviewing` whether the list holds what they were asked to review.
-priv fn to_row(host: str, me: str, reviewing: bool, n: Node) -> Row {
+priv fn to_row(host: str, n: Node) -> Row {
     let origin = origin_of(host)
     let left = n.approvals_left ?? 0
     let status = n.detailed_merge_status ?? ""
@@ -242,19 +208,15 @@ priv fn to_row(host: str, me: str, reviewing: bool, n: Node) -> Row {
     }
     let approvers: Vec<Person> = []
     if n.approved_by is .Some(people) { approvers = people.nodes.clone() }
-    let author = ""
-    if n.author is .Some(a) { author = a.name.clone() }
     let resolvable = n.resolvable_discussions_count ?? 0
     let resolved = n.resolved_discussions_count ?? 0
     let unresolved = if resolved < resolvable { resolvable - resolved } else { 0 }
-    let action = if reviewing { reviewer_action(n.draft, review_state(n, me)) } else { owner_action(n.draft, status, run, unresolved) }
     Row {
         project: n.project.name.clone(),
         project_path: n.project.full_path.clone(),
         iid: n.iid.clone(),
         title: n.title.clone(),
         url: n.web_url.clone(),
-        author,
         source: n.source_branch.clone(),
         target: n.target_branch.clone(),
         updated: n.updated_at.clone(),
@@ -267,18 +229,18 @@ priv fn to_row(host: str, me: str, reviewing: bool, n: Node) -> Row {
         approvals_left: left,
         verdict: judge(status, run, left),
         checking: is_checking(status),
-        action,
+        action: next_action(n.draft, status, run, unresolved),
     }
 }
 
-/// The open merge requests in `field` (see [[scope_field]]) for the owner of `token`.
-pub fn fetch_board(host: str, token: str, field: str) -> Board needs { http.Client } fails { Refused } {
+/// The open merge requests created by the owner of `token`.
+pub fn fetch_board(host: str, token: str, traffic: Traffic) -> Board needs { http.Client } fails { Refused } {
     let board = Board { username: "", name: "", rows: [], truncated: false }
     let after = ""
     let counts = true
     let pages: u64 = 0
     while pages < MAX_PAGES {
-        let reply = ask(host, token, build_query(field, after, counts))?
+        let reply = ask(host, token, build_query(after, counts), traffic)?
         if reply.errors is .Some(problems) && problems.len() > 0 {
             let message = problems[0].message.clone()
             if counts && message.contains("approvals") {
@@ -294,7 +256,7 @@ pub fn fetch_board(host: str, token: str, field: str) -> Board needs { http.Clie
         board.username = user.username.clone()
         board.name = user.name.clone()
         let .Some(page) = user.mrs else { break }
-        for n in page.nodes { board.rows.push(to_row(host, user.username, field == "reviewRequestedMergeRequests", n)) }
+        for n in page.nodes { board.rows.push(to_row(host, n)) }
         pages += 1
         board.truncated = page.page_info.has_next_page
         if !page.page_info.has_next_page { break }

@@ -7,12 +7,14 @@ priv fn board_status(path: str, headers: str) -> u16 {
 
 /// Runs [[board_response]] on its own, the way a worker does.
 priv layer BoardApp: http.App needs { http.Client } {
-    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/api/board/{scope}", 1)? }
-    fn handle(mut req: http.Request) -> http.Response { board_response(req, false) }
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/api/board", 1)? }
+    fn handle(mut req: http.Request) -> http.Response { board_response(req, false, Traffic.new()) }
 }
 
 test "the page is served with a strict policy and Devboard's mark" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, Exchange.Dashboard } {
+    let traffic = Shared.new(Traffic.new())
+    defer traffic.release()
+    provide { std.sys.MemFs, Exchange.Dashboard(traffic, false) } {
         let page = http.TestServer.new()?.get("/")
         assert page.status == 200
         assert page.headers.any({ h => h.0.eq_ignore_ascii_case("Content-Security-Policy") })
@@ -21,11 +23,10 @@ test "the page is served with a strict policy and Devboard's mark" {
     }
 }
 
-test "the board needs a token and a known scope" {
-    assert board_status("/api/board/mine", "") == 401
-    assert board_status("/api/board/everyone", "Authorization: Bearer t\r\n") == 404
+test "the board needs a token" {
+    assert board_status("/api/board", "") == 401
 }
 
 test "a token is never sent over plain http by default" {
-    assert board_status("/api/board/mine", "Authorization: Bearer t\r\nX-Gitlab-Host: http://gitlab.com\r\n") == 400
+    assert board_status("/api/board", "Authorization: Bearer t\r\nX-Gitlab-Host: http://gitlab.com\r\n") == 400
 }

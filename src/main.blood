@@ -6,7 +6,7 @@ namespace devboard
 
 priv const ROUTE_PAGE: u32 = 1
 priv const ROUTE_BOARD: u32 = 2
-priv const ROUTE_SYSTEM: u32 = 3
+priv const ROUTE_USAGE: u32 = 3
 
 /// Marks every answer, so a second `devboard --open` can tell Devboard from another program on its port.
 priv const MARK: str = "X-Devboard"
@@ -15,6 +15,7 @@ priv const MARK: str = "X-Devboard"
 priv struct Cli {
     @cli.Command(default: "4700", value_name: "PORT", help: "port to listen on (127.0.0.1 only)") port: u16,
     @cli.Command(help: "open the dashboard in your browser, starting it if it isn't running") open: bool,
+    @cli.Command(help: "count every program in this process group as Devboard's own use (for the app window)") whole_group: bool,
     @cli.Command(help: "allow GitLab addresses without TLS; your token is sent unencrypted") allow_http: bool,
 }
 
@@ -38,48 +39,47 @@ priv fn page_response() -> http.Response {
         .with_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 }
 
-priv fn system_response() -> http.Response needs { std.sys.Fs, std.sys.Clock } {
-    try { http.Response.json(200, read_system()?) } catch { std.sys.IoError { .. } | std.Malformed { .. } => http.Response.status(500) }
+priv fn usage_response(traffic: Traffic, whole_group: bool) -> http.Response needs { std.sys.Fs } {
+    try { http.Response.json(200, read_usage(traffic, whole_group)?) } catch { std.sys.IoError { .. } | std.Malformed { .. } => http.Response.status(500) }
 }
 
-priv fn board_response(req: http.Request, allow_http: bool) -> http.Response needs { http.Client } {
-    let .Some(field) = scope_field(req.param(0) ?? "") else { return http.Response.status(404) }
+priv fn board_response(req: http.Request, allow_http: bool, traffic: Traffic) -> http.Response needs { http.Client } {
     let .Some(token) = req.bearer() else {
         return refuse(Refused { status: 401, message: "Enter a token to continue." })
     }
     try {
         let host = clean_host(req.header("X-Gitlab-Host") ?? "", allow_http)?
-        http.Response.json(200, fetch_board(host, token, field)?)
+        http.Response.json(200, fetch_board(host, token, traffic)?)
     } catch { r => refuse(r) }
 }
 
 /// Answers at once. Only GitLab requests go to a worker, so a dead connection can't hold up the rest.
-pub layer Exchange.Dashboard: http.Exchange needs { std.sys.Fs, std.sys.Clock } {
+pub layer Exchange.Dashboard(traffic: Shared<Traffic>, whole_group: bool): http.Exchange needs { std.sys.Fs } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", ROUTE_PAGE)?
-        b.add(.Get, "/api/system", ROUTE_SYSTEM)?
-        b.add_with_plan(.Get, "/api/board/{scope}", ROUTE_BOARD, http.BodyPlan.Worker {})?
+        b.add(.Get, "/api/usage", ROUTE_USAGE)?
+        b.add_with_plan(.Get, "/api/board", ROUTE_BOARD, http.BodyPlan.Worker {})?
     }
 
     fn handle(meta: http.RequestMeta, mut _req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         let answer = match meta.route_id {
             ROUTE_PAGE => page_response(),
-            ROUTE_SYSTEM => system_response(),
+            ROUTE_USAGE => traffic.with({ t => usage_response(t, whole_group) }),
             _ => http.Response.status(if meta.match_status == 0 { 503 } else { meta.match_status }),
         }
         http.Outcome.Reply(guarded(move answer))
     }
 }
 
-pub layer WorkerHandler.Boards(allow_http: bool): http.WorkerHandler needs { http.Client } {
+pub layer WorkerHandler.Boards(allow_http: bool, traffic: Shared<Traffic>): http.WorkerHandler needs { http.Client } {
     fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
-        http.Outcome.Reply(guarded(board_response(req, allow_http)))
+        http.Outcome.Reply(guarded(traffic.with({ t => board_response(req, allow_http, t) })))
     }
 }
 
 /// Whether Devboard already answers at `url`.
 priv fn is_running(url: str) -> bool needs { http.Client } {
-    let req = http.ClientRequest.get("$url/api/system").with_timeout(http.ClientTimeout { total_ms: 2_000 })
+    let req = http.ClientRequest.get("$url/api/usage").with_timeout(http.ClientTimeout { total_ms: 2_000 })
     try { http.Client.execute(req)?.header(MARK).is_some() } catch { http.ClientError.Request { .. } | http.ClientError.Response { .. } => false }
 }
 
@@ -154,11 +154,13 @@ pub fn main() -> u8 {
             },
         }
         defer pool.release()
+        let traffic = Shared.new(Traffic.new())
+        defer traffic.release()
         let config = http.ClientReactorConfig { allow_http: args.allow_http, allow_private_ips: true }
-        provide { http.Client.Reactor(config), WorkerHandler.Boards(args.allow_http), http.SseHub.None } {
+        provide { http.Client.Reactor(config), WorkerHandler.Boards(args.allow_http, traffic), http.SseHub.None } {
             scope {
                 let workers = fork { pool.run() }
-                let code = provide { http.WorkerLane.FromPool(pool), Exchange.Dashboard, http.Ticker.None, http.PipeLane.None } {
+                let code = provide { http.WorkerLane.FromPool(pool), Exchange.Dashboard(traffic, args.whole_group), http.Ticker.None, http.PipeLane.None } {
                     serve(args.port, args.open, url, signals)
                 }
                 pool.close()

@@ -1,0 +1,186 @@
+#!/usr/bin/python3
+"""Devboard in its own window. Starts the server, shows its page, and stops it when the window closes.
+
+Options such as --allow-http are passed on to the server.
+"""
+import ctypes
+import os
+import signal
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
+
+# Fixed, because the page's saved sign-in and settings belong to this address.
+PORT = 4717
+URL = f"http://localhost:{PORT}"
+SERVER = os.environ.get("DEVBOARD_SERVER", "/usr/bin/devboard")
+PR_SET_PDEATHSIG = 1
+
+
+def private_dir(base):
+    path = os.path.join(base, "devboard")
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    os.chmod(path, 0o700)  # It can hold the token.
+    return path
+
+
+def is_ours(uri):
+    return uri == URL or uri.startswith(URL + "/") or uri.startswith("about:")
+
+
+def open_outside(uri):
+    """Opens a GitLab link in the default browser."""
+    if uri.startswith(("https://", "http://")):
+        Gio.AppInfo.launch_default_for_uri_async(uri, None, None, None)
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="io.github.mohsen_mohseni.Devboard")
+        self.window = self.view = self.server = None
+        self.output = ""
+        self.closing = False
+
+    def do_activate(self):
+        if self.window:
+            self.window.present()
+            return
+        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", self.prefers_dark())
+        self.window = Gtk.ApplicationWindow(application=self, title="Devboard", icon_name="devboard")
+        screen = Gdk.Display.get_default().get_monitor(0).get_workarea()
+        self.window.set_default_size(min(1500, screen.width - 80), min(920, screen.height - 80))
+        self.window.add(self.make_view())
+        self.window.show_all()
+        self.start_server()
+
+    @staticmethod
+    def prefers_dark():
+        source = Gio.SettingsSchemaSource.get_default()
+        schema = source and source.lookup("org.gnome.desktop.interface", True)
+        if not schema or not schema.has_key("color-scheme"):
+            return False
+        return Gio.Settings.new("org.gnome.desktop.interface").get_string("color-scheme") == "prefer-dark"
+
+    def make_view(self):
+        data = WebKit2.WebsiteDataManager(
+            base_data_directory=private_dir(GLib.get_user_data_dir()),
+            base_cache_directory=private_dir(GLib.get_user_cache_dir()),
+        )
+        context = WebKit2.WebContext.new_with_website_data_manager(data)
+        context.set_cache_model(WebKit2.CacheModel.DOCUMENT_VIEWER)
+        context.connect("initialize-notification-permissions", self.allow_notifications)
+        self.view = WebKit2.WebView.new_with_context(context)
+        settings = self.view.get_settings()
+        settings.set_user_agent_with_application_details("Devboard", "1")
+        # So that clicking a notification can open its merge request.
+        settings.set_javascript_can_open_windows_automatically(True)
+        self.view.connect("decide-policy", self.on_policy)
+        self.view.connect("create", self.on_create)
+        self.view.connect("permission-request", self.on_permission)
+        self.view.connect("web-process-terminated", lambda *_: self.fail("The part that draws the page ended unexpectedly."))
+        self.view.connect("context-menu", self.on_context_menu)
+        self.view.connect("notify::title", lambda *_: self.window.set_title(self.view.get_title() or "Devboard"))
+        return self.view
+
+    @staticmethod
+    def allow_notifications(context):
+        context.initialize_notification_permissions([WebKit2.SecurityOrigin.new_for_uri(URL)], [])
+
+    @staticmethod
+    def on_permission(_view, request):
+        if isinstance(request, WebKit2.NotificationPermissionRequest):
+            request.allow()
+        else:
+            request.deny()
+        return True
+
+    @staticmethod
+    def on_policy(_view, decision, kind):
+        if kind == WebKit2.PolicyDecisionType.RESPONSE:
+            return False
+        uri = decision.get_navigation_action().get_request().get_uri()
+        if kind == WebKit2.PolicyDecisionType.NAVIGATION_ACTION and is_ours(uri):
+            return False
+        open_outside(uri)
+        decision.ignore()
+        return True
+
+    @staticmethod
+    def on_context_menu(_view, _menu, _event, hit):
+        # Only text fields need one, for Paste. The rest would offer to reload or go back.
+        return not hit.context_is_editable()
+
+    @staticmethod
+    def on_create(_view, action):
+        open_outside(action.get_request().get_uri())
+        return None
+
+    def start_server(self):
+        prctl = ctypes.CDLL(None).prctl
+        try:
+            self.server = subprocess.Popen(
+                [SERVER, "--port", str(PORT), "--whole-group", *sys.argv[1:]],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                # Ends the server even if this window is killed.
+                preexec_fn=lambda: prctl(PR_SET_PDEATHSIG, signal.SIGTERM),
+            )
+        except OSError as e:
+            self.fail(str(e))
+            return
+        os.set_blocking(self.server.stderr.fileno(), False)
+        GLib.io_add_watch(self.server.stderr, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, self.on_output)
+
+    def on_output(self, pipe, _condition):
+        if self.closing:
+            return False
+        text = os.read(pipe.fileno(), 4096).decode(errors="replace")
+        if not text:
+            self.fail(self.output.strip())
+            return False
+        self.output = (self.output + text)[-2000:]
+        if "Devboard is running" in text:
+            self.view.load_uri(URL + "/")
+        return True
+
+    def fail(self, detail):
+        if self.closing:
+            return
+        self.closing = True
+        box = Gtk.MessageDialog(
+            transient_for=self.window, modal=True, message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE, text="Devboard has stopped",
+        )
+        box.format_secondary_text(detail or "Its server ended unexpectedly.")
+        box.run()
+        self.quit()
+
+    def do_shutdown(self):
+        self.closing = True
+        Gtk.Application.do_shutdown(self)
+        if self.server and self.server.poll() is None:
+            self.server.terminate()
+            try:
+                self.server.wait(3)
+            except subprocess.TimeoutExpired:
+                self.server.kill()
+
+
+if __name__ == "__main__":
+    # The server counts this group's processor time and memory as Devboard's own.
+    if os.getpgrp() != os.getpid():
+        os.setpgid(0, 0)
+    # Ties the window to its icon in the dock.
+    GLib.set_prgname("devboard")
+    GLib.set_application_name("Devboard")
+    app = App()
+    for number in (signal.SIGINT, signal.SIGTERM):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, app.quit)
+    sys.exit(app.run(None))

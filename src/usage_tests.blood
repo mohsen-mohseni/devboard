@@ -1,0 +1,37 @@
+namespace devboard
+
+priv const STAT: str = "cpu  10 1 5 80 4 0 2 1 7 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n"
+
+priv fn process(pid: u64, group: u64, ticks: u64) -> str {
+    "$pid (a (b) c) S 1 $group 5 0 -1 4194560 1 2 3 4 $ticks 1 0 0 20 0 1 0 9 9 9\n"
+}
+
+test "total time leaves out guest time" {
+    assert read_total(STAT) == 103
+    assert read_total("") == 0
+}
+
+test "a program's name can't be mistaken for its numbers" {
+    assert read_process(process(9, 7, 40)) == (7, 41)
+    assert read_process("") == (0, 0)
+}
+
+test "only Devboard's own programs are counted" {
+    provide { std.sys.MemFs } {
+        for dir in ["/proc/self", "/proc/7", "/proc/8", "/proc/9", "/proc/net"] { std.sys.Fs.make_dir_all(dir)? }
+        std.sys.write_text("/proc/stat", STAT)?
+        std.sys.write_text("/proc/self/stat", process(8, 7, 10))?
+        std.sys.write_text("/proc/self/smaps_rollup", "Rss: 9 kB\nPss:    4 kB\nPss_Dirty: 1 kB\n")?
+        std.sys.write_text("/proc/7/stat", process(7, 7, 20))?
+        std.sys.write_text("/proc/7/smaps_rollup", "Pss: 6 kB\n")?
+        std.sys.write_text("/proc/8/stat", process(8, 7, 10))?
+        std.sys.write_text("/proc/8/smaps_rollup", "Pss: 4 kB\n")?
+        std.sys.write_text("/proc/9/stat", process(9, 3, 500))?
+        std.sys.write_text("/proc/9/smaps_rollup", "Pss: 900 kB\n")?
+        let traffic = Traffic.new()
+        traffic.count(100, 20)
+        traffic.count(1, 2)
+        assert read_usage(traffic, false)? == Usage { cpu_used: 11, cpu_total: 103, memory: 4 * 1024, net_down: 101, net_up: 22 }
+        assert read_usage(traffic, true)? == Usage { cpu_used: 32, cpu_total: 103, memory: 10 * 1024, net_down: 101, net_up: 22 }
+    }
+}

@@ -1,0 +1,89 @@
+/// Measures what Devboard itself uses: processor time, memory and GitLab traffic.
+namespace devboard
+
+/// Bytes exchanged with GitLab since the program started, counted before encryption.
+pub struct Traffic {
+    pub down: std.sync.Atomic<u64>,
+    pub up: std.sync.Atomic<u64>,
+}
+
+pub fn Traffic.new() -> Traffic {
+    Traffic { down: std.sync.Atomic.new<u64>(0), up: std.sync.Atomic.new<u64>(0) }
+}
+
+pub fn Traffic.count(t: Traffic, down: u64, up: u64) {
+    let _ = t.down.fetch_add(down, .Relaxed)
+    let _ = t.up.fetch_add(up, .Relaxed)
+}
+
+/// The page turns two readings of the processor counters into a share.
+@derive(std.Json, Copy, Eq, Show)
+pub struct Usage {
+    /// Processor time used by Devboard, and passed on the whole computer, in kernel ticks.
+    pub cpu_used: u64,
+    pub cpu_total: u64,
+    /// Bytes of memory. Memory shared with other programs counts in part.
+    pub memory: u64,
+    pub net_down: u64,
+    pub net_up: u64,
+}
+
+priv fn words(line: str) -> Vec<str> { line.split(" ").filter { w => !w.is_empty() } }
+
+priv fn number(ws: Vec<str>, i: u64) -> u64 {
+    let .Some(w) = ws.get_view(i) else { return 0 }
+    std.num.parse_u64(w) ?? 0
+}
+
+/// Total time from the first line of `/proc/stat`.
+priv fn read_total(stat: str) -> u64 {
+    for line in stat.lines() {
+        if !line.starts_with("cpu ") { continue }
+        let ws = words(line)
+        let total: u64 = 0
+        // Later columns are guest time, which the first ones already include.
+        for i in 1..9u64 { total += number(ws, i) }
+        return total
+    }
+    0
+}
+
+/// The process group and used processor time from a `/proc/<pid>/stat`.
+priv fn read_process(stat: str) -> (u64, u64) {
+    // The program's name comes first, in brackets, and may itself hold spaces and brackets.
+    let end = std.text.rfind(stat, ") ") ?? return (0, 0)
+    let ws = words(stat[end + 2..stat.len()].trim())
+    (number(ws, 2), number(ws, 11) + number(ws, 12))
+}
+
+/// Bytes of memory from a `/proc/<pid>/smaps_rollup`.
+priv fn read_memory(rollup: str) -> u64 {
+    for line in rollup.lines() {
+        if line.starts_with("Pss:") { return number(words(line), 1) * 1024 }
+    }
+    0
+}
+
+/// A file of a process, or empty when the process has just ended.
+priv fn proc_text(pid: str, file: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.read_text("/proc/$pid/$file") ?? ""
+}
+
+/// `whole_group` also counts the other programs in this process group: the app window and its helpers.
+pub fn read_usage(traffic: Traffic, whole_group: bool) -> Usage needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let cpu_total = read_total(std.sys.Fs.read_text("/proc/stat")?)
+    let (group, cpu_used) = read_process(proc_text("self", "stat"))
+    let memory = read_memory(proc_text("self", "smaps_rollup"))
+    if whole_group {
+        cpu_used = 0
+        memory = 0
+        for entry in std.sys.Fs.list("/proc")? {
+            if !(entry.name.byte(0) >= 48 && entry.name.byte(0) <= 57) { continue }
+            let (its_group, used) = read_process(proc_text(entry.name, "stat"))
+            if its_group != group { continue }
+            cpu_used += used
+            memory += read_memory(proc_text(entry.name, "smaps_rollup"))
+        }
+    }
+    Usage { cpu_used, cpu_total, memory, net_down: traffic.down.load(.Relaxed), net_up: traffic.up.load(.Relaxed) }
+}
