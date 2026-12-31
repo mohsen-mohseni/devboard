@@ -16,6 +16,7 @@ install -Dm755 window/devboard-app "$root/pkg/usr/bin/devboard-app"
 install -Dm644 packaging/devboard.desktop "$root/pkg/usr/share/applications/devboard.desktop"
 install -Dm644 packaging/devboard.svg "$root/pkg/usr/share/icons/hicolor/scalable/apps/devboard.svg"
 install -Dm644 README.md "$root/pkg/usr/share/doc/devboard/README.md"
+install -Dm644 LICENSE "$root/pkg/usr/share/doc/devboard/copyright"
 mkdir -p "$root/pkg/DEBIAN"
 cat > "$root/pkg/DEBIAN/control" <<EOF
 Package: devboard

@@ -130,3 +130,7 @@ packaging/build-deb.sh      # writes dist/devboard_0.5.0_amd64.deb
 | `src/page.blood` | The interface (HTML, CSS and JavaScript) |
 | `window/devboard-app` | The native window |
 | `packaging/` | The Ubuntu package |
+
+## License
+
+Devboard is available under the [MIT License](LICENSE).
