@@ -1,0 +1,27 @@
+namespace devboard
+
+test "a mergeable request is ready" {
+    assert judge("MERGEABLE", "SUCCESS", 0) == Verdict { state: "ready", reason: "" }
+}
+
+test "a failed optional pipeline is ready but says so" {
+    let v = judge("MERGEABLE", "FAILED", 0)
+    assert v.state == "ready"
+    assert v.reason.contains("failed")
+}
+
+test "missing approvals are counted" {
+    assert judge("NOT_APPROVED", "SUCCESS", 1).reason == "Needs 1 more approval"
+    assert judge("NOT_APPROVED", "SUCCESS", 2).reason == "Needs 2 more approvals"
+    assert judge("NOT_APPROVED", "", 0).reason == "Needs approval"
+}
+
+test "work for the author is blocked" {
+    for s in ["CI_MUST_PASS", "DRAFT_STATUS", "CONFLICT", "NEED_REBASE", "DISCUSSIONS_NOT_RESOLVED"] {
+        assert judge(s, "", 0).state == "blocked"
+    }
+}
+
+test "a status this version does not know is never ready" {
+    assert judge("LOCKED_PATHS", "", 0) == Verdict { state: "blocked", reason: "GitLab says: locked paths" }
+}

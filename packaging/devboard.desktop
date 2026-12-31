@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Devboard
+Comment=See which GitLab merge requests are ready to merge
+Exec=devboard --open
+Icon=devboard
+Terminal=false
+Categories=Development;
+Keywords=gitlab;merge;review;pipeline;
+Actions=stop;
+
+[Desktop Action stop]
+Name=Stop
+Exec=pkill -x devboard

@@ -1,0 +1,48 @@
+/// Decides whether a merge request can be merged and, if not, what it is waiting for.
+namespace devboard
+
+/// `state` is `ready`, `waiting` (time or other people) or `blocked` (the author must act).
+@derive(std.Json, Eq, Show)
+pub struct Verdict { pub state: str, pub reason: str }
+
+priv fn ready(reason: str) -> Verdict { Verdict { state: "ready", reason: reason.clone() } }
+priv fn waiting(reason: str) -> Verdict { Verdict { state: "waiting", reason: reason.clone() } }
+priv fn blocked(reason: str) -> Verdict { Verdict { state: "blocked", reason: reason.clone() } }
+
+/// Whether GitLab is still working out `status`.
+pub fn is_checking(status: str) -> bool {
+    match status {
+        "CHECKING" | "UNCHECKED" | "PREPARING" | "APPROVALS_SYNCING" => true,
+        _ => false,
+    }
+}
+
+/// `status` is GitLab's `detailedMergeStatus`, which already applies each project's merge rules.
+/// `pipeline` is the head pipeline's status, or empty. `left` is the number of missing approvals.
+pub fn judge(status: str, pipeline: str, left: u64) -> Verdict {
+    if is_checking(status) { return waiting("GitLab is still checking") }
+    match status {
+        "MERGEABLE" => match pipeline {
+            "FAILED" => ready("Pipeline failed, but isn't required"),
+            "RUNNING" | "PENDING" => ready("Pipeline still running"),
+            _ => ready(""),
+        },
+        "NOT_APPROVED" => match left {
+            0 => waiting("Needs approval"),
+            1 => waiting("Needs 1 more approval"),
+            n => waiting("Needs $n more approvals"),
+        },
+        "CI_STILL_RUNNING" => waiting("Pipeline still running"),
+        "EXTERNAL_STATUS_CHECKS" | "STATUS_CHECKS_MUST_PASS" => waiting("External checks pending"),
+        "MERGE_TIME" => waiting("Scheduled for later"),
+        "BLOCKED_STATUS" | "MERGE_REQUEST_BLOCKED" => waiting("Blocked by another merge request"),
+        "CI_MUST_PASS" => blocked("Pipeline must pass"),
+        "DRAFT_STATUS" => blocked("Still a draft"),
+        "DISCUSSIONS_NOT_RESOLVED" => blocked("Unresolved threads"),
+        "CONFLICT" | "BROKEN_STATUS" => blocked("Merge conflicts"),
+        "NEED_REBASE" => blocked("Needs a rebase"),
+        "REQUESTED_CHANGES" => blocked("Changes requested"),
+        "" => waiting("Merge status unknown"),
+        other => blocked("GitLab says: ${std.text.ascii_lower_str(other).replace("_", " ")}"),
+    }
+}

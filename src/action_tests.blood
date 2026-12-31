@@ -1,0 +1,34 @@
+namespace devboard
+
+priv fn owner_text(status: str, pipeline: str, unresolved: u64) -> str {
+    let .Some(a) = owner_action(false, status, pipeline, unresolved) else { return "" }
+    "${a.kind}: ${a.text}"
+}
+
+test "the author is told the most urgent step" {
+    assert owner_text("CONFLICT", "FAILED", 3) == "fix: Resolve conflicts"
+    assert owner_text("NOT_APPROVED", "FAILED", 0) == "fix: Fix the pipeline"
+    assert owner_text("NOT_APPROVED", "SUCCESS", 2) == "reply: Resolve 2 threads"
+    assert owner_text("MERGEABLE", "SUCCESS", 0) == "merge: Merge it"
+    assert owner_text("CI_MUST_PASS", "", 0) == "fix: Run the pipeline"
+}
+
+test "a failed optional pipeline doesn't stop a merge" {
+    assert owner_text("MERGEABLE", "FAILED", 0) == "merge: Merge it"
+}
+
+test "the author has nothing to do while others or GitLab are busy" {
+    for s in ["NOT_APPROVED", "CI_STILL_RUNNING", "CHECKING", "BLOCKED_STATUS", ""] {
+        assert owner_text(s, "SUCCESS", 0) == ""
+    }
+}
+
+test "drafts ask for nothing" {
+    assert owner_action(true, "CONFLICT", "FAILED", 1).is_none()
+    assert reviewer_action(true, "UNREVIEWED").is_none()
+}
+
+test "a reviewer is asked until they have reviewed" {
+    for s in ["UNREVIEWED", "UNAPPROVED", "REVIEW_STARTED"] { assert reviewer_action(false, s).is_some() }
+    for s in ["REVIEWED", "APPROVED", "REQUESTED_CHANGES", ""] { assert reviewer_action(false, s).is_none() }
+}

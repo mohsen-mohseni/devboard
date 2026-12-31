@@ -1,0 +1,305 @@
+/// Reads merge requests from GitLab's GraphQL API and flattens each into one dashboard row.
+namespace devboard
+
+/// Pages of 50 to read before the list is reported as cut short.
+priv const MAX_PAGES: u64 = 4
+
+// What GitLab answers
+
+@derive(std.Json)
+priv struct Query { query: str }
+
+@derive(std.Json)
+priv struct Reply { data: Option<Data>, errors: Option<Vec<Problem>> }
+
+@derive(std.Json)
+priv struct Problem { message: str }
+
+@derive(std.Json)
+priv struct Data {
+    @std.Json(rename_all: "camelCase") current_user: Option<User>,
+}
+
+@derive(std.Json)
+priv struct User { username: str, name: str, mrs: Option<Page> }
+
+@derive(std.Json)
+priv struct Page {
+    @std.Json(rename_all: "camelCase") page_info: PageInfo,
+    nodes: Vec<Node>,
+}
+
+@derive(std.Json)
+priv struct PageInfo {
+    @std.Json(rename_all: "camelCase") has_next_page: bool,
+    end_cursor: Option<str>,
+}
+
+@derive(std.Json)
+priv struct Node {
+    @std.Json(rename_all: "camelCase") iid: str,
+    title: str,
+    web_url: str,
+    draft: bool,
+    source_branch: str,
+    target_branch: str,
+    updated_at: str,
+    approvals_required: Option<u64>,
+    approvals_left: Option<u64>,
+    detailed_merge_status: Option<str>,
+    resolvable_discussions_count: Option<u64>,
+    resolved_discussions_count: Option<u64>,
+    project: Project,
+    head_pipeline: Option<Pipeline>,
+    approved_by: Option<People>,
+    author: Option<Person>,
+    reviewers: Option<Reviewers>,
+}
+
+@derive(std.Json)
+priv struct Reviewers { nodes: Vec<Reviewer> }
+
+@derive(std.Json)
+priv struct Reviewer {
+    @std.Json(rename_all: "camelCase") username: str,
+    merge_request_interaction: Option<Interaction>,
+}
+
+@derive(std.Json)
+priv struct Interaction {
+    @std.Json(rename_all: "camelCase") review_state: Option<str>,
+}
+
+@derive(std.Json)
+priv struct Project {
+    @std.Json(rename_all: "camelCase") name: str,
+    full_path: str,
+}
+
+@derive(std.Json)
+priv struct Pipeline { status: str, path: Option<str>, jobs: Option<FailedJobs> }
+
+@derive(std.Json)
+priv struct FailedJobs { nodes: Vec<FailedJob> }
+
+@derive(std.Json)
+priv struct FailedJob {
+    @std.Json(rename_all: "camelCase") name: Option<str>,
+    web_path: Option<str>,
+    allow_failure: bool,
+}
+
+@derive(std.Json)
+priv struct People { nodes: Vec<Person> }
+
+@derive(std.Json, Eq, Show)
+pub struct Person { pub username: str, pub name: str }
+
+// What the page gets
+
+@derive(std.Json, Eq, Show)
+pub struct Job { pub name: str, pub url: str }
+
+@derive(std.Json)
+pub struct Row {
+    pub project: str,
+    pub project_path: str,
+    pub iid: str,
+    pub title: str,
+    pub url: str,
+    pub author: str,
+    pub source: str,
+    pub target: str,
+    pub updated: str,
+    pub draft: bool,
+    /// Lower-case GitLab pipeline status, or empty when there is no pipeline.
+    pub pipeline: str,
+    pub pipeline_url: str,
+    /// Up to 6 jobs that made the pipeline fail.
+    pub failed_jobs: Vec<Job>,
+    pub approvers: Vec<Person>,
+    pub approvals_required: u64,
+    pub approvals_left: u64,
+    pub verdict: Verdict,
+    /// Whether GitLab is still working out `verdict`, so it says nothing new yet.
+    pub checking: bool,
+    /// What the signed-in person should do next.
+    pub action: Option<Action>,
+}
+
+@derive(std.Json)
+pub struct Board {
+    pub username: str,
+    pub name: str,
+    pub rows: Vec<Row>,
+    /// Whether GitLab has more merge requests than were read.
+    pub truncated: bool,
+}
+
+/// A failure to show the user, with the HTTP status the page should get.
+@derive(Eq, Show)
+pub struct Refused {
+    pub status: u16,
+    pub message: str,
+    /// Whether GitLab could not be reached at all, so the page should show its saved list.
+    pub offline: bool = false,
+}
+
+/// Which merge requests to list, as the GraphQL field that holds them.
+pub fn scope_field(scope: str) -> Option<str> {
+    match scope {
+        "mine" => .Some("authoredMergeRequests"),
+        "assigned" => .Some("assignedMergeRequests"),
+        "review" => .Some("reviewRequestedMergeRequests"),
+        _ => .None,
+    }
+}
+
+/// `raw` as an origin such as `https://gitlab.com`. A missing scheme means `https`.
+pub fn clean_host(raw: str, allow_http: bool) -> str fails { Refused } {
+    let host = raw.trim()
+    while host.ends_with("/") { host = host[0..host.len() - 1].clone() }
+    if !host.contains("://") { host = "https://$host" }
+    let secure = host.starts_with("https://") && host.len() > 8
+    let plain = host.starts_with("http://") && host.len() > 7
+    if plain && !allow_http {
+        fail Refused { status: 400, message: "That address uses http://, which would send your token unencrypted. Use https://, or restart devboard with --allow-http." }
+    }
+    let odd = host.contains("?") || host.contains("#") || host.contains("@") || host.contains(" ")
+    if odd || !(secure || plain) {
+        fail Refused { status: 400, message: "That doesn't look like a GitLab address. Try https://gitlab.com" }
+    }
+    host
+}
+
+/// `counts` asks for approval counts, which GitLab Community Edition doesn't have.
+priv fn build_query(field: str, after: str, counts: bool) -> str {
+    let approvals = if counts { "approvalsRequired approvalsLeft" } else { "" }
+    let cursor = if after.is_empty() { "" } else { ", after: ${std.json.encode(after)}" }
+    let fields = "iid title webUrl draft sourceBranch targetBranch updatedAt $approvals detailedMergeStatus resolvableDiscussionsCount resolvedDiscussionsCount project { name fullPath } headPipeline { status path jobs(statuses: [FAILED], retried: false, first: 6) { nodes { name webPath allowFailure } } } approvedBy { nodes { username name } } author { username name } reviewers { nodes { username mergeRequestInteraction { reviewState } } }"
+    "query { currentUser { username name mrs: $field(state: opened, first: 50, sort: UPDATED_DESC$cursor) { pageInfo { hasNextPage endCursor } nodes { $fields } } } }"
+}
+
+priv fn ask(host: str, token: str, query: str) -> Reply needs { http.Client } fails { Refused } {
+    try {
+        let req = http.ClientRequest.post("$host/api/graphql")
+            .with_header("PRIVATE-TOKEN", token)?
+            .with_json_body(std.json.encode(Query { query: query.clone() }))
+            .with_timeout(http.ClientTimeout { connect_ms: 8_000, total_ms: 20_000 })
+        http.Client.execute(req)?.filter_status_ok()?.json<Reply>()?
+    } catch {
+        http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fail Refused { status: 401, message: "That token contains characters a token can't have. Copy it again." },
+        e => fail explain(host, e),
+    }
+}
+
+priv fn explain(host: str, e: http.ClientError) -> Refused {
+    match e.status() {
+        .Some(401) => Refused { status: 401, message: "GitLab didn't accept this token. It may be mistyped, expired or revoked." },
+        .Some(403) => Refused { status: 401, message: "GitLab refused this token. It needs the read_api scope." },
+        .Some(404) => Refused { status: 502, message: "There is no GitLab API at $host" },
+        .Some(429) => Refused { status: 502, message: "GitLab is rate limiting you. Wait a minute, then refresh." },
+        .Some(200) => Refused { status: 502, message: "$host answered, but not like GitLab does." },
+        .Some(code) => Refused { status: 502, message: "GitLab answered with error $code" },
+        .None => Refused { status: 502, message: "Couldn't reach $host: ${e.describe()}", offline: true },
+    }
+}
+
+/// `host` without any path. The paths GitLab answers with already include the one it's installed under.
+priv fn origin_of(host: str) -> str {
+    let start = (host.find("://") ?? 0) + 3
+    let end = host.find_from("/", start) ?? host.len()
+    host[0..end].clone()
+}
+
+/// The review state of `me`, or empty when `me` isn't a reviewer.
+priv fn review_state(n: Node, me: str) -> str {
+    let .Some(reviewers) = n.reviewers else { return "" }
+    for r in reviewers.nodes {
+        if r.username == me && r.merge_request_interaction is .Some(i) { return i.review_state.clone() ?? "" }
+    }
+    ""
+}
+
+/// `me` is the signed-in user, and `reviewing` whether the list holds what they were asked to review.
+priv fn to_row(host: str, me: str, reviewing: bool, n: Node) -> Row {
+    let origin = origin_of(host)
+    let left = n.approvals_left ?? 0
+    let status = n.detailed_merge_status ?? ""
+    let run = ""
+    let run_url = ""
+    let failed: Vec<Job> = []
+    if n.head_pipeline is .Some(p) {
+        run = p.status.clone()
+        if p.path is .Some(path) { run_url = "$origin$path" }
+        if p.status == "FAILED" && p.jobs is .Some(jobs) {
+            for j in jobs.nodes {
+                if j.allow_failure { continue }
+                let url = if j.web_path is .Some(path) { "$origin$path" } else { "" }
+                failed.push(Job { name: j.name.clone() ?? "Unnamed job", url })
+            }
+        }
+    }
+    let approvers: Vec<Person> = []
+    if n.approved_by is .Some(people) { approvers = people.nodes.clone() }
+    let author = ""
+    if n.author is .Some(a) { author = a.name.clone() }
+    let resolvable = n.resolvable_discussions_count ?? 0
+    let resolved = n.resolved_discussions_count ?? 0
+    let unresolved = if resolved < resolvable { resolvable - resolved } else { 0 }
+    let action = if reviewing { reviewer_action(n.draft, review_state(n, me)) } else { owner_action(n.draft, status, run, unresolved) }
+    Row {
+        project: n.project.name.clone(),
+        project_path: n.project.full_path.clone(),
+        iid: n.iid.clone(),
+        title: n.title.clone(),
+        url: n.web_url.clone(),
+        author,
+        source: n.source_branch.clone(),
+        target: n.target_branch.clone(),
+        updated: n.updated_at.clone(),
+        draft: n.draft,
+        pipeline: std.text.ascii_lower_str(run),
+        pipeline_url: run_url,
+        failed_jobs: failed,
+        approvers,
+        approvals_required: n.approvals_required ?? 0,
+        approvals_left: left,
+        verdict: judge(status, run, left),
+        checking: is_checking(status),
+        action,
+    }
+}
+
+/// The open merge requests in `field` (see [[scope_field]]) for the owner of `token`.
+pub fn fetch_board(host: str, token: str, field: str) -> Board needs { http.Client } fails { Refused } {
+    let board = Board { username: "", name: "", rows: [], truncated: false }
+    let after = ""
+    let counts = true
+    let pages: u64 = 0
+    while pages < MAX_PAGES {
+        let reply = ask(host, token, build_query(field, after, counts))?
+        if reply.errors is .Some(problems) && problems.len() > 0 {
+            let message = problems[0].message.clone()
+            if counts && message.contains("approvals") {
+                counts = false
+                continue
+            }
+            fail Refused { status: 502, message: "GitLab couldn't answer: $message" }
+        }
+        let .Some(data) = reply.data else { fail Refused { status: 502, message: "GitLab sent an empty answer." } }
+        let .Some(user) = data.current_user else {
+            fail Refused { status: 401, message: "GitLab didn't recognise this token. It needs the read_api scope." }
+        }
+        board.username = user.username.clone()
+        board.name = user.name.clone()
+        let .Some(page) = user.mrs else { break }
+        for n in page.nodes { board.rows.push(to_row(host, user.username, field == "reviewRequestedMergeRequests", n)) }
+        pages += 1
+        board.truncated = page.page_info.has_next_page
+        if !page.page_info.has_next_page { break }
+        after = page.page_info.end_cursor ?? ""
+        if after.is_empty() { break }
+    }
+    board
+}

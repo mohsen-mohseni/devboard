@@ -1,0 +1,42 @@
+/// Decides what the signed-in person should do next about a merge request, if anything.
+namespace devboard
+
+/// `kind` is `merge`, `review`, `fix` or `reply`.
+@derive(std.Json, Eq, Show)
+pub struct Action { pub kind: str, pub text: str }
+
+priv fn act(kind: str, text: str) -> Option<Action> {
+    .Some(Action { kind: kind.clone(), text: text.clone() })
+}
+
+/// The next step for the author or an assignee. A draft asks for nothing: it isn't finished yet.
+/// `status` and `pipeline` are GitLab's names, as in [[judge]]. `unresolved` counts open threads.
+pub fn owner_action(draft: bool, status: str, pipeline: str, unresolved: u64) -> Option<Action> {
+    if draft { return .None }
+    if status == "CONFLICT" { return act("fix", "Resolve conflicts") }
+    if pipeline == "FAILED" && status != "MERGEABLE" { return act("fix", "Fix the pipeline") }
+    if status == "REQUESTED_CHANGES" { return act("fix", "Make the requested changes") }
+    if unresolved == 1 { return act("reply", "Resolve 1 thread") }
+    if unresolved > 1 { return act("reply", "Resolve $unresolved threads") }
+    match status {
+        "MERGEABLE" => act("merge", "Merge it"),
+        "NEED_REBASE" => act("fix", "Rebase it"),
+        "DISCUSSIONS_NOT_RESOLVED" => act("reply", "Resolve threads"),
+        "CI_MUST_PASS" => match pipeline {
+            "MANUAL" => act("fix", "Start the manual jobs"),
+            "CANCELED" | "SKIPPED" | "" => act("fix", "Run the pipeline"),
+            _ => .None,
+        },
+        _ => .None,
+    }
+}
+
+/// The next step for a reviewer whose GitLab review state is `state`.
+pub fn reviewer_action(draft: bool, state: str) -> Option<Action> {
+    if draft { return .None }
+    match state {
+        "UNREVIEWED" | "UNAPPROVED" => act("review", "Review it"),
+        "REVIEW_STARTED" => act("review", "Finish your review"),
+        _ => .None,
+    }
+}

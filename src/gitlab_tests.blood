@@ -1,0 +1,102 @@
+namespace devboard
+
+priv const ONE: str = r#"{"data":{"currentUser":{"username":"ada","name":"Ada","mrs":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"iid":"7","title":"Add retries","webUrl":"https://gl.test/pay/api/-/merge_requests/7","draft":false,"sourceBranch":"retry","targetBranch":"main","updatedAt":"2026-12-30T10:00:00Z","approvalsRequired":2,"approvalsLeft":1,"detailedMergeStatus":"NOT_APPROVED","project":{"name":"api","fullPath":"pay/api"},"headPipeline":{"status":"SUCCESS","path":"/pay/api/-/pipelines/9"},"approvedBy":{"nodes":[{"username":"bob","name":"Bob"}]},"author":{"username":"ada","name":"Ada"}}]}}}}"#
+priv const BARE: str = r#"{"data":{"currentUser":{"username":"ada","name":"Ada","mrs":{"pageInfo":{"hasNextPage":true,"endCursor":"c"},"nodes":[{"iid":"8","title":"T","webUrl":"https://gl.test/x","draft":true,"sourceBranch":"a","targetBranch":"b","updatedAt":"2026-12-30T10:00:00Z","detailedMergeStatus":"DRAFT_STATUS","project":{"name":"p","fullPath":"g/p"},"headPipeline":null,"approvedBy":null,"author":null}]}}}}"#
+
+priv fn refusal_of(status: u16, body: str) -> Option<Refused> {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/api/graphql", status, body)
+        try {
+            let _ = fetch_board("https://gl.test", "t", "authoredMergeRequests")?
+            .None
+        } catch { r => .Some(r) }
+    }
+}
+
+test "a merge request becomes a row" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/api/graphql", 200, ONE)
+        let board = fetch_board("https://gl.test", "t", "authoredMergeRequests")?
+        assert board.username == "ada"
+        assert !board.truncated
+        assert board.rows.len() == 1
+        let row = board.rows[0].clone()
+        assert row.project == "api"
+        assert row.title == "Add retries"
+        assert row.pipeline == "success"
+        assert row.pipeline_url == "https://gl.test/pay/api/-/pipelines/9"
+        assert row.approvers == [Person { username: "bob", name: "Bob" }]
+        assert row.verdict.reason == "Needs 1 more approval"
+    }
+}
+
+test "missing pipeline, approvals and author are fine, and reading stops at the page limit" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/api/graphql", 200, BARE)
+        let board = fetch_board("https://gl.test", "t", "authoredMergeRequests")?
+        assert board.rows.len() == 4
+        assert board.truncated
+        assert board.rows[0].pipeline == ""
+        assert board.rows[0].approvers.is_empty()
+    }
+}
+
+priv const FAILED: str = r#"{"data":{"currentUser":{"username":"ada","name":"Ada","mrs":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"iid":"9","title":"T","webUrl":"https://gl.test/git/g/p/-/merge_requests/9","draft":false,"sourceBranch":"a","targetBranch":"b","updatedAt":"2026-12-30T10:00:00Z","detailedMergeStatus":"NOT_APPROVED","resolvableDiscussionsCount":3,"resolvedDiscussionsCount":1,"project":{"name":"p","fullPath":"g/p"},"headPipeline":{"status":"FAILED","path":"/git/g/p/-/pipelines/5","jobs":{"nodes":[{"name":"unit-tests","webPath":"/git/g/p/-/jobs/1","allowFailure":false},{"name":"spelling","webPath":"/git/g/p/-/jobs/2","allowFailure":true}]}},"approvedBy":{"nodes":[]},"author":null,"reviewers":{"nodes":[{"username":"bob","mergeRequestInteraction":{"reviewState":"APPROVED"}},{"username":"ada","mergeRequestInteraction":{"reviewState":"UNREVIEWED"}}]}}]}}}}"#
+
+test "failed jobs are named and linked, without the ones allowed to fail" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/git/api/graphql", 200, FAILED)
+        let row = fetch_board("https://gl.test/git", "t", "authoredMergeRequests")?.rows[0].clone()
+        assert row.failed_jobs == [Job { name: "unit-tests", url: "https://gl.test/git/g/p/-/jobs/1" }]
+        assert row.pipeline_url == "https://gl.test/git/g/p/-/pipelines/5"
+        assert row.action == .Some(Action { kind: "fix", text: "Fix the pipeline" })
+    }
+}
+
+test "the review list asks for my own review" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/git/api/graphql", 200, FAILED)
+        let row = fetch_board("https://gl.test/git", "t", "reviewRequestedMergeRequests")?.rows[0].clone()
+        assert row.action == .Some(Action { kind: "review", text: "Review it" })
+    }
+}
+
+test "a rejected token asks for a new one" {
+    assert refusal_of(401, "{}") is .Some(r) && r.status == 401
+    assert refusal_of(200, r#"{"data":{"currentUser":null}}"#) is .Some(r) && r.status == 401
+}
+
+test "other failures are reported, not shown as an empty list" {
+    assert refusal_of(500, "oops") is .Some(r) && r.status == 502
+    assert refusal_of(200, "<html>") is .Some(r) && r.status == 502
+    assert refusal_of(200, r#"{"errors":[{"message":"Timeout"}]}"#) is .Some(r) && r.message.contains("Timeout")
+}
+
+test "only an unreachable GitLab counts as offline" {
+    assert refusal_of(503, "") is .Some(r) && !r.offline
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_error(.Post, .Any, .Connect { detail: "refused" })
+        let r = try {
+            let _ = fetch_board("https://gl.test", "t", "authoredMergeRequests")?
+            Refused { status: 200, message: "" }
+        } catch { r => r }
+        assert r.offline
+    }
+}
+
+test "addresses are cleaned" {
+    assert clean_host(" gitlab.com/ ", false)? == "https://gitlab.com"
+    assert clean_host("https://x.io/gitlab//", false)? == "https://x.io/gitlab"
+    assert clean_host("http://localhost:1", true)? == "http://localhost:1"
+}
+
+priv fn host_refused(raw: str) -> bool {
+    try {
+        let _ = clean_host(raw, false)?
+        false
+    } catch { Refused { .. } => true }
+}
+
+test "unsafe or odd addresses are refused" {
+    for raw in ["http://gitlab.com", "", "https://a@b.io", "ftp://x.io", "x.io?y"] { assert host_refused(raw) }
+}
