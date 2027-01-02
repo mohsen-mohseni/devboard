@@ -106,8 +106,10 @@ pub struct Row {
     pub verdict: Verdict,
     /// Whether GitLab is still working out `verdict`, so it says nothing new yet.
     pub checking: bool,
-    /// What the signed-in person should do next.
-    pub action: Option<Action>,
+    /// Open threads. They stop a merge only in projects that require resolving them.
+    pub threads: u64,
+    /// `merge` or `fix` when it needs the author now, or empty. See [[next_action]].
+    pub action: str,
 }
 
 @derive(std.Json)
@@ -153,7 +155,7 @@ priv fn build_query(after: str, counts: bool) -> str {
     "query { currentUser { username name mrs: authoredMergeRequests(state: opened, first: 50, sort: UPDATED_DESC$cursor) { pageInfo { hasNextPage endCursor } nodes { $fields } } } }"
 }
 
-priv fn ask(host: str, token: str, query: str, traffic: Traffic) -> Reply needs { http.Client } fails { Refused } {
+priv fn ask<T: std.Json>(host: str, token: str, query: str, traffic: Traffic) -> T needs { http.Client } fails { Refused } {
     let body = std.json.encode(Query { query: query.clone() })
     try {
         let req = http.ClientRequest.post("$host/api/graphql")
@@ -162,7 +164,7 @@ priv fn ask(host: str, token: str, query: str, traffic: Traffic) -> Reply needs 
             .with_timeout(http.ClientTimeout { connect_ms: 8_000, total_ms: 20_000 })
         let answer = http.Client.execute(req)?
         traffic.count(answer.body.len(), body.len())
-        answer.filter_status_ok()?.json<Reply>()?
+        answer.filter_status_ok()?.json<T>()?
     } catch {
         http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fail Refused { status: 401, message: "That token contains characters a token can't have. Copy it again." },
         e => fail explain(host, e),
@@ -229,7 +231,8 @@ priv fn to_row(host: str, n: Node) -> Row {
         approvals_left: left,
         verdict: judge(status, run, left),
         checking: is_checking(status),
-        action: next_action(n.draft, status, run, unresolved),
+        threads: unresolved,
+        action: next_action(n.draft, status, run),
     }
 }
 
@@ -240,7 +243,7 @@ pub fn fetch_board(host: str, token: str, traffic: Traffic) -> Board needs { htt
     let counts = true
     let pages: u64 = 0
     while pages < MAX_PAGES {
-        let reply = ask(host, token, build_query(after, counts), traffic)?
+        let reply = ask<Reply>(host, token, build_query(after, counts), traffic)?
         if reply.errors is .Some(problems) && problems.len() > 0 {
             let message = problems[0].message.clone()
             if counts && message.contains("approvals") {

@@ -7,6 +7,7 @@ namespace devboard
 priv const ROUTE_PAGE: u32 = 1
 priv const ROUTE_BOARD: u32 = 2
 priv const ROUTE_USAGE: u32 = 3
+priv const ROUTE_MERGED: u32 = 4
 
 /// Marks every answer, so a second `devboard --open` can tell Devboard from another program on its port.
 priv const MARK: str = "X-Devboard"
@@ -43,13 +44,14 @@ priv fn usage_response(traffic: Traffic, whole_group: bool) -> http.Response nee
     try { http.Response.json(200, read_usage(traffic, whole_group)?) } catch { std.sys.IoError { .. } | std.Malformed { .. } => http.Response.status(500) }
 }
 
-priv fn board_response(req: http.Request, allow_http: bool, traffic: Traffic) -> http.Response needs { http.Client } {
+/// The open list, or with `merged` the merge requests merged last.
+priv fn board_response(req: http.Request, merged: bool, allow_http: bool, traffic: Traffic) -> http.Response needs { http.Client } {
     let .Some(token) = req.bearer() else {
         return refuse(Refused { status: 401, message: "Enter a token to continue." })
     }
     try {
         let host = clean_host(req.header("X-Gitlab-Host") ?? "", allow_http)?
-        http.Response.json(200, fetch_board(host, token, traffic)?)
+        if merged { http.Response.json(200, fetch_merged(host, token, traffic)?) } else { http.Response.json(200, fetch_board(host, token, traffic)?) }
     } catch { r => refuse(r) }
 }
 
@@ -59,6 +61,7 @@ pub layer Exchange.Dashboard(traffic: Shared<Traffic>, whole_group: bool): http.
         b.add(.Get, "/", ROUTE_PAGE)?
         b.add(.Get, "/api/usage", ROUTE_USAGE)?
         b.add_with_plan(.Get, "/api/board", ROUTE_BOARD, http.BodyPlan.Worker {})?
+        b.add_with_plan(.Get, "/api/merged", ROUTE_MERGED, http.BodyPlan.Worker {})?
     }
 
     fn handle(meta: http.RequestMeta, mut _req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -72,8 +75,8 @@ pub layer Exchange.Dashboard(traffic: Shared<Traffic>, whole_group: bool): http.
 }
 
 pub layer WorkerHandler.Boards(allow_http: bool, traffic: Shared<Traffic>): http.WorkerHandler needs { http.Client } {
-    fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
-        http.Outcome.Reply(guarded(traffic.with({ t => board_response(req, allow_http, t) })))
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        http.Outcome.Reply(guarded(traffic.with({ t => board_response(req, meta.route_id == ROUTE_MERGED, allow_http, t) })))
     }
 }
 

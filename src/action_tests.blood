@@ -1,28 +1,25 @@
 namespace devboard
 
-priv fn step(status: str, pipeline: str, unresolved: u64) -> str {
-    let .Some(a) = next_action(false, status, pipeline, unresolved) else { return "" }
-    "${a.kind}: ${a.text}"
+test "a mergeable request asks to be merged, even when an optional pipeline failed" {
+    assert next_action(false, "MERGEABLE", "SUCCESS") == "merge"
+    assert next_action(false, "MERGEABLE", "FAILED") == "merge"
 }
 
-test "the author is told the most urgent step" {
-    assert step("CONFLICT", "FAILED", 3) == "fix: Resolve conflicts"
-    assert step("NOT_APPROVED", "FAILED", 0) == "fix: Fix the pipeline"
-    assert step("NOT_APPROVED", "SUCCESS", 2) == "reply: Resolve 2 threads"
-    assert step("MERGEABLE", "SUCCESS", 0) == "merge: Merge it"
-    assert step("CI_MUST_PASS", "", 0) == "fix: Run the pipeline"
-}
-
-test "a failed optional pipeline doesn't stop a merge" {
-    assert step("MERGEABLE", "FAILED", 0) == "merge: Merge it"
+test "the author is asked to fix what blocks a merge" {
+    for s in ["CONFLICT", "REQUESTED_CHANGES", "NEED_REBASE", "DISCUSSIONS_NOT_RESOLVED"] {
+        assert next_action(false, s, "SUCCESS") == "fix"
+    }
+    assert next_action(false, "NOT_APPROVED", "FAILED") == "fix"
+    assert next_action(false, "CI_MUST_PASS", "") == "fix"
 }
 
 test "the author has nothing to do while others or GitLab are busy" {
     for s in ["NOT_APPROVED", "CI_STILL_RUNNING", "CHECKING", "BLOCKED_STATUS", ""] {
-        assert step(s, "SUCCESS", 0) == ""
+        assert next_action(false, s, "SUCCESS") == ""
     }
+    assert next_action(false, "CI_MUST_PASS", "RUNNING") == ""
 }
 
 test "drafts ask for nothing" {
-    assert next_action(true, "CONFLICT", "FAILED", 1).is_none()
+    assert next_action(true, "CONFLICT", "FAILED") == ""
 }

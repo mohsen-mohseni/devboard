@@ -15,6 +15,25 @@ pub const PAGE: str = r#"<!doctype html>
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, "DejaVu Sans Mono", monospace }
 * { box-sizing: border-box } [hidden] { display: none !important }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif }
+body { padding-left: 56px }
+#rail { position: fixed; inset: 0 auto 0 0; z-index: 7; width: 56px; padding: 14px 8px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border-right: 1px solid var(--line) }
+#rail button { position: relative; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-color: transparent; border-radius: 9px; color: var(--dim) }
+#rail button:hover { color: var(--ink); background: var(--hover) } #rail button[aria-current=page] { color: var(--ink); background: var(--line) }
+#rail button[aria-current=page]::before { content: ''; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ready) }
+#rail svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#rail .tip { position: absolute; left: 50px; padding: 4px 10px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 13px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s }
+#rail button:hover .tip, #rail button:focus-visible .tip { opacity: 1; visibility: visible }
+#rail b { position: absolute; top: 1px; right: 0; min-width: 17px; padding: 0 4px; border-radius: 9px; background: var(--blocked); color: var(--bg); font: 600 11px/17px var(--mono) }
+#reminders { max-width: 860px } #reminders h1 { margin-bottom: 20px }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 18px 20px; margin-bottom: 24px } .card label { display: block; font-weight: 550; margin-bottom: 5px } .card .fields { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-bottom: 16px }
+.times { display: flex; flex-wrap: wrap; gap: 8px } .times button[aria-pressed=true] { border-color: var(--ink); background: var(--line); font-weight: 600 }
+.when { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px } .when input { width: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px } .confirm .go { background: var(--ink); color: var(--bg); font-weight: 600 } .confirm .preview { flex: 1 1 220px }
+#reminderList { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; margin: 0; padding: 0; list-style: none }
+.reminder { padding: 13px 20px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; box-shadow: inset 3px 0 var(--rail) } .reminder:first-child { border-radius: 11px 11px 0 0 } .reminder + .reminder { border-top: 1px solid var(--line) }
+.reminder .title { font-weight: 550; overflow-wrap: anywhere } .reminder.done .title { text-decoration: line-through; color: var(--dim); font-weight: 400 }
+.reminder .info { font-size: 13px; overflow-wrap: anywhere } .reminder .info a { color: var(--run) } .reminder .acts { display: flex; gap: 8px } .reminder .chooser { grid-column: 1 / -1; padding: 10px 0 4px }
+@media (max-width: 640px) { .card .fields, .reminder { grid-template-columns: 1fr } }
 main { max-width: 1900px; margin: 0 auto; padding: 32px clamp(16px, 3vw, 56px) 84px }
 a { color: inherit; text-decoration: none } a:hover { text-decoration: underline; text-underline-offset: 3px }
 button, input { font: inherit; color: inherit }
@@ -42,26 +61,30 @@ h1 { font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em
 .pick li[aria-selected=true] { font-weight: 600 } .pick li[aria-selected=true]::after { content: '✓'; position: absolute; right: 11px; color: var(--ready) }
 .group { display: flex; flex-wrap: wrap; gap: 4px } .group button { border-color: transparent; color: var(--dim); padding-inline: 10px }
 .group button[aria-pressed=true] { background: var(--panel); border-color: var(--line); color: var(--ink) }
-.row, .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 15%) minmax(190px, 17%) minmax(190px, 17%); gap: 32px; align-items: center; padding: 16px 24px }
+.row, .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 16%) minmax(190px, 20%) 104px; gap: 32px; align-items: center; padding: 16px 24px }
 .cols { color: var(--dim); font-size: 13px; padding-block: 0 7px }
 #rows { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; overflow: hidden; margin: 0; padding: 0; list-style: none }
-.row { box-shadow: inset 3px 0 var(--rail) } .row:hover { background: var(--hover) } .row + .row { border-top: 1px solid var(--line) }
-.name { font-weight: 550; overflow-wrap: anywhere } .name .proj, .name .sep { color: var(--dim); font-weight: 400 } .name .sep { margin: 0 6px }
+/* Every row has the same height. What doesn't fit opens from a "+2" button. */
+.row { height: 76px; padding-block: 0; box-shadow: inset 3px 0 var(--rail) } .row > * { min-width: 0 } .row:hover { background: var(--hover) } .row + .row { border-top: 1px solid var(--line) }
+.name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .name .proj, .name .sep { color: var(--dim); font-weight: 400 } .name .sep { margin: 0 6px }
 .sub { font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.meta { margin-top: 6px; font: 12.5px/1.6 var(--mono); white-space: normal; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 20px }
-.state { font-weight: 600 }
+.meta { margin-top: 6px; font: 12.5px/1.6 var(--mono); display: flex; gap: 20px } .meta > * { flex: none } .meta .branch { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis }
+.merged .row, .merged .cols { grid-template-columns: minmax(0, 1fr) minmax(190px, 20%) minmax(120px, 14%) }
+.note-tag { font-family: system-ui, sans-serif; font-weight: 600 } .threads { font-size: 13px }
 .pill { display: inline-block; font-size: 13px; font-weight: 550; padding: 2px 10px; border-radius: 20px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); background: color-mix(in srgb, currentColor 9%, transparent) }
-.jobs { margin-top: 5px; font: 12px/1.6 var(--mono) } .jobs a, .jobs span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .jobs a { color: var(--blocked) }
-.run .glyph { display: inline-block; animation: turn 1.6s linear infinite } @keyframes turn { to { transform: rotate(1turn) } }
-@media (prefers-reduced-motion: reduce) { .run .glyph { animation: none } }
-.people { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0 } .people .sub { flex-basis: 100% }
-.person { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere }
+.second { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: 13px; line-height: 1.4; color: var(--dim) }
+.job { font: 12px/1.5 var(--mono); color: var(--blocked); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.more { flex: none; padding: 0 7px; font-size: 12px; line-height: 18px; border-radius: 10px; color: var(--dim); background: var(--panel) } .more[aria-expanded=true] { color: var(--ink); border-color: var(--dim) }
+.pop { position: fixed; z-index: 6; max-width: min(420px, 90vw); max-height: 50vh; overflow: auto; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #0004; display: grid; gap: 7px; white-space: normal; overflow-wrap: anywhere; font-weight: 400 }
+.pop .job { white-space: normal }
+.people { display: flex; align-items: center; gap: 8px; min-width: 0 } .faces { display: flex; flex: none } .faces .face + .face { margin-left: -7px } .faces .face { box-shadow: 0 0 0 2px var(--panel) }
+.person { display: inline-flex; align-items: center; gap: 6px; min-width: 0 } .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .face { flex: none; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; font-weight: 650; color: #fff }
 .note { padding: 46px 20px; text-align: center; color: var(--dim) }
 .keys { margin-top: 14px; font-size: 13px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 6px 18px }
 kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; background: var(--panel); color: var(--ink) }
 .alert, .stale { border: 1px solid currentColor; border-radius: 8px; padding: 10px 14px; margin: 14px 0 } .alert { color: var(--blocked) } .stale { color: var(--waiting) }
-#status { position: fixed; inset: auto 0 0 0; background: var(--panel); border-top: 1px solid var(--line); font-size: 13px }
+#status { position: fixed; inset: auto 0 0 56px; background: var(--panel); border-top: 1px solid var(--line); font-size: 13px }
 #status > div { max-width: 1900px; margin: 0 auto; padding: 7px clamp(16px, 3vw, 56px); display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: center }
 #status .item { display: flex; align-items: center; gap: 7px; white-space: nowrap } #status b { font: 500 12px var(--mono) }
 #link { min-width: 84px; font-weight: 550 } #link::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
@@ -73,12 +96,17 @@ kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width
 #login a.make { display: block; margin: 12px 0 6px; padding: 9px 12px; border: 1px solid currentColor; border-radius: 7px; text-align: center; text-decoration: none; font-weight: 550; overflow-wrap: anywhere } #login a.make:hover { background: var(--hover) }
 #login details { font-size: 14px; margin-top: 8px } #login summary { cursor: pointer; color: var(--dim) } #login ol { margin: 8px 0; padding-left: 22px } #login li { margin: 5px 0 }
 #login .go { background: var(--ink); color: var(--bg); width: 100%; padding: 9px; margin-top: 20px; font-weight: 600 }
-@media (max-width: 900px) { .cols, .keys { display: none } .row { grid-template-columns: 1fr 1fr; gap: 9px 16px } .row > :first-child, .row > :last-child { grid-column: 1 / -1 } .row > * { min-width: 0 }
-  header { flex-wrap: wrap } .actions { justify-content: flex-start } .tools input, .tools #project { width: 100%; margin: 0 } main { padding: 22px 14px 130px } #status > div { padding: 7px 14px; gap: 4px 16px } #net { min-width: 0 } }
+@media (max-width: 1060px) { .cols, .keys { display: none } .row { height: auto; padding-block: 13px; grid-template-columns: 1fr 1fr; gap: 9px 16px } .name { white-space: normal; overflow-wrap: anywhere } .meta { flex-wrap: wrap; gap: 0 16px } .row > :first-child, .row > :last-child { grid-column: 1 / -1 } .row > * { min-width: 0 }
+  .merged .row { grid-template-columns: 1fr 1fr } .merged .row > :last-child { grid-column: auto } .tabs { flex-wrap: wrap; gap: 0 20px } header { flex-wrap: wrap } .actions { justify-content: flex-start } .tools input, .tools #project { width: 100%; margin: 0 } main { padding: 22px 14px 130px } #status > div { padding: 7px 14px; gap: 4px 16px } #net { min-width: 0 } }
 </style>
 </head>
 <body>
+<nav id="rail" aria-label="Sections">
+  <button data-view="gitlab" aria-label="GitLab" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="14" r="2.5"/><path d="M7 8v8M7 8c.6 4 4 6 7.5 6"/></svg><span class="tip" aria-hidden="true">GitLab</span></button>
+  <button data-view="reminders" aria-label="Reminders"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4.5 5.5 7 3.5M19.5 5.5 17 3.5"/></svg><span class="tip" aria-hidden="true">Reminders</span><b id="dueCount" hidden></b></button>
+</nav>
 <main>
+<div id="gitlab">
 <form id="login" hidden>
   <div class="brand">Devboard</div>
   <h1>See what's ready to merge</h1>
@@ -111,16 +139,29 @@ kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width
   <div id="stale" class="stale" role="status" hidden></div>
   <div id="error" class="alert" role="alert" hidden></div>
   <div class="tabs" id="scopes" role="group" aria-label="Which merge requests">
-    <button data-scope="turn">Your turn<b hidden></b></button><button data-scope="mine">Created by me<b hidden></b></button>
+    <button data-scope="turn">Your turn<b hidden></b></button><button data-scope="mine">Created by me<b hidden></b></button><button data-scope="merged">Recently merged<b hidden></b></button>
   </div>
   <div class="tools">
     <div class="group" id="filters" role="group" aria-label="Filter by state"></div>
     <div class="pick" id="project"></div>
     <input id="find" type="search" placeholder="Find project or title" aria-label="Find project or title">
   </div>
-  <div class="cols" aria-hidden="true"><span>Project / merge request</span><span>Pipeline</span><span>Approved by</span><span id="last">Ready to merge</span></div>
-  <ul id="rows"></ul>
-  <div class="keys" aria-label="Keyboard shortcuts"><span><kbd>1</kbd> <kbd>2</kbd> tabs</span><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>/</kbd> find</span><span><kbd>R</kbd> refresh</span></div>
+  <div id="list"><div class="cols" id="cols" aria-hidden="true"></div>
+  <ul id="rows"></ul></div>
+  <div class="keys" aria-label="Keyboard shortcuts"><span><kbd>1</kbd>–<kbd>3</kbd> tabs</span><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>/</kbd> find</span><span><kbd>R</kbd> refresh</span></div>
+</section>
+</div>
+<section id="reminders" hidden>
+  <h1>Reminders</h1>
+  <form id="remind" class="card" novalidate>
+    <div class="fields">
+      <div><label for="what">Remind me to</label><input id="what" type="text" maxlength="200" autocomplete="off" placeholder="Check the deployment"></div>
+      <div><label for="where">Link <span class="dim">(optional)</span></label><input id="where" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…"></div>
+    </div>
+    <div id="newTime"></div>
+    <div id="remindError" class="alert" role="alert" hidden></div>
+  </form>
+  <ul id="reminderList"></ul>
 </section>
 </main>
 <footer id="status" aria-label="Status"><div>
@@ -162,12 +203,15 @@ function picker(id, label, change) {
   box.addEventListener('focusout', e => { if (e.relatedTarget && !box.contains(e.relatedTarget)) show(false); });
   show(false); return me;
 }
+const MERGED_MS = 60000, MERGED_DAYS = 14, LISTS = 2; // LISTS changes when saved lists from an older version can't be read.
 const STATS_MS = 2000, OFFLINE_RETRY_MS = 30000;
 // Each group is [label, colour, glyph], in the order the rows are sorted.
-const STATES = { ready: ['Ready', 'ready', '✓'], blocked: ['Needs work', 'blocked', '✕'], waiting: ['Waiting', 'waiting', '◷'] };
-const STEPS = { merge: ['To merge', 'ready', '✓'], fix: ['To fix', 'blocked', '✕'], reply: ['To resolve', 'waiting', '↩'] };
+const STATES = { ready: ['Ready to merge', 'ready'], blocked: ['Needs a fix', 'blocked'], waiting: ['Not ready yet', 'dim'] };
+const STEPS = { merge: ['To merge', 'ready'], fix: ['To fix', 'blocked'] };
+// How the branch is doing since the merge.
+const AFTER = { failed: ['Failed', 'blocked'], running: ['Running', 'run'], passed: ['Passed', 'ready'], other: ['Other', 'dim'] };
 const PIPE = { success: ['✓', 'ready', 'Passed'], failed: ['✕', 'blocked', 'Failed'], running: ['◐', 'run', 'Running'], canceled: ['⊘', 'dim', 'Canceled'], canceling: ['⊘', 'dim', 'Canceling'], skipped: ['»', 'dim', 'Skipped'], manual: ['▸', 'waiting', 'Needs manual start'], scheduled: ['◷', 'dim', 'Scheduled'], '': ['–', 'dim', 'No pipeline'] };
-let auth = null, board = null, scope = 'turn', filter = 'all', project = '', turn = 0, loadedAt = 0, triedAt = 0, busy = false, link_ = '', drawn = '', seen = null;
+let auth = null, board = null, merged = null, mergedAt = 0, broken = null, scope = 'turn', filter = 'all', project = '', turn = 0, loadedAt = 0, triedAt = 0, busy = false, link_ = '', drawn = '', seen = null;
 
 const projects = picker('project', 'Filter by project', v => { project = v; if (board) draw(); });
 
@@ -180,8 +224,8 @@ const saved = () => { try { return JSON.parse(sessionStorage.getItem('devboard')
 const forget = () => { for (const s of [sessionStorage, localStorage]) for (const k of ['devboard', 'devboard.lists']) s.removeItem(k); };
 // The last lists, kept beside the token so signing out removes both.
 const store = () => localStorage.getItem('devboard') ? localStorage : sessionStorage;
-const savedLists = () => { try { const s = JSON.parse(store().getItem('devboard.lists')); return s.board.rows ? s : null; } catch { return null; } };
-const keepLists = () => { try { store().setItem('devboard.lists', JSON.stringify({ board, at: loadedAt })); } catch { /* storage is full: go on without saved lists */ } };
+const savedLists = () => { try { const s = JSON.parse(store().getItem('devboard.lists')); return s.v === LISTS && s.board.rows ? s : null; } catch { return null; } };
+const keepLists = () => { try { store().setItem('devboard.lists', JSON.stringify({ v: LISTS, board, merged, at: loadedAt })); } catch { /* storage is full: go on without saved lists */ } };
 const clock = t => { const d = new Date(t), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + time; };
 
 const LINK = { online: ['Online', 'ready', 'GitLab answered the last request'], offline: ['Offline', 'blocked', "GitLab can't be reached"], stopped: ['Devboard stopped', 'blocked', 'The Devboard program is not running'] };
@@ -192,7 +236,7 @@ function setLink(state) {
 }
 
 function showLogin(message) {
-  turn++; busy = false; board = seen = null; $('board').hidden = true; $('login').hidden = false; document.title = 'Devboard';
+  turn++; busy = false; board = merged = seen = broken = null; mergedAt = 0; $('board').hidden = true; $('login').hidden = false; document.title = 'Devboard';
   $('loginError').hidden = !message; $('loginError').textContent = message || ''; tokenLink();
 }
 const cleanHost = () => { const h = $('host').value.trim().replace(/\/+$/, ''); return /^https?:\/\//.test(h) ? h : 'https://' + h; };
@@ -200,8 +244,8 @@ function tokenLink() {
   const h = cleanHost(), ask = '/personal_access_tokens?name=Devboard&scopes=read_api';
   $('make').textContent = 'Create a token on ' + (h.replace(/^https?:\/\//, '') || 'GitLab'); $('make').href = h + '/-/user_settings' + ask; $('makeOld').href = h + '/-/profile' + ask;
 }
-async function get(a) {
-  const r = await fetch('/api/board', { headers: { 'Authorization': 'Bearer ' + a.token, 'X-Gitlab-Host': a.host } });
+async function get(what, a) {
+  const r = await fetch('/api/' + what, { headers: { 'Authorization': 'Bearer ' + a.token, 'X-Gitlab-Host': a.host } });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(body.error || 'The server answered with error ' + r.status), { status: r.status, offline: body.offline });
   return body;
@@ -209,7 +253,10 @@ async function get(a) {
 async function load(manual) {
   const mine = ++turn; busy = true; if (manual) $('refresh').disabled = true;
   try {
-    const got = await get(auth); if (mine !== turn) return;
+    // The merged list changes rarely, so a fast refresh leaves it alone. Without it, the rest still works.
+    const due = manual || Date.now() - mergedAt >= MERGED_MS;
+    const [got, done] = await Promise.all([get('board', auth), due ? get('merged', auth).catch(() => null) : null]); if (mine !== turn) return;
+    if (done) { merged = done.rows; mergedAt = Date.now(); }
     board = got; loadedAt = Date.now(); keepLists(); $('error').hidden = true; setLink('online'); draw(); announce();
   } catch (e) {
     if (mine !== turn) return;
@@ -240,6 +287,11 @@ function announce() {
     if (s.ready && !was.ready) news.push(['Ready to merge', name, m.url]);
   }
   seen = now;
+  if (merged) {
+    const bad = new Map(merged.filter(m => m.pipeline === 'failed').map(m => [m.url, m.pipeline_url]));
+    for (const m of merged) if (broken && bad.has(m.url) && broken.get(m.url) !== bad.get(m.url)) news.push([`Pipeline failed on ${m.target} after your merge`, m.project + ' / ' + m.title, m.pipeline_url || m.url]);
+    broken = bad;
+  }
   if (!canNotify()) return;
   if (news.length > 3) tell(`${news.length} merge request updates`, news.map(n => n[0] + ': ' + n[1].split('\n')[0]).join('\n'), ''); else news.forEach(n => tell(...n));
 }
@@ -247,7 +299,7 @@ $('bell').onclick = async () => {
   if (canNotify()) localStorage.setItem('devboard.notify', 'off');
   else {
     const p = 'Notification' in window ? await Notification.requestPermission() : 'denied';
-    if (p === 'granted') { localStorage.setItem('devboard.notify', 'on'); tell('Notifications are on', "You'll hear about approvals, failed pipelines and merge requests that become ready.", ''); }
+    if (p === 'granted') { localStorage.setItem('devboard.notify', 'on'); tell('Notifications are on', "You'll hear about approvals, merge requests that become ready, and pipelines that fail before or after a merge.", ''); }
     else { $('error').hidden = false; $('error').textContent = 'Your browser is blocking notifications for this page. Allow them in its site settings, then try again.'; }
   }
   showBell();
@@ -263,34 +315,76 @@ function face(p) {
   const words = p.name.trim().split(/\s+/), f = el('span', 'face', ([...(words[0] || '?')][0] + (words.length > 1 ? [...words.at(-1)][0] : '')).toUpperCase());
   f.style.background = `hsl(${h} 45% 38%)`; f.title = p.name + ' (@' + p.username + ')'; f.setAttribute('aria-hidden', 'true'); return f;
 }
-const groups = () => scope === 'turn' ? STEPS : STATES;
-const groupOf = m => scope === 'turn' ? m.action.kind : m.verdict.state;
-const rowsOf = which => which === 'turn' ? board.rows.filter(m => m.action) : board.rows;
+// Extra content for a row, such as all failed jobs. It opens on hover, focus or click, and stays while
+// the pointer or focus is inside, so its links can be used. It sits beside its opener, so Tab reaches it.
+let pop = null, popTimer = 0;
+const closePop = () => { clearTimeout(popTimer); if (!pop) return; pop.opener.setAttribute('aria-expanded', false); pop.box.remove(); pop = null; };
+function openPop(opener, fill, pinned) {
+  closePop(); const box = el('div', 'pop'); box.append(...fill()); opener.after(box); pop = { opener, box, pinned }; opener.setAttribute('aria-expanded', true);
+  const at = opener.getBoundingClientRect(), size = box.getBoundingClientRect(), below = at.bottom + 6 + size.height < innerHeight - 50;
+  box.style.left = Math.max(8, Math.min(at.left, innerWidth - size.width - 8)) + 'px'; box.style.top = Math.max(8, below ? at.bottom + 6 : at.top - size.height - 6) + 'px';
+  box.onpointerenter = () => clearTimeout(popTimer); box.onpointerleave = leavePop;
+}
+function leavePop() { clearTimeout(popTimer); if (pop && !pop.pinned && !pop.box.contains(document.activeElement)) popTimer = setTimeout(closePop, 200); }
+// Shows `fill()` when the pointer or focus is on `opener`, if `needed()`.
+function details(opener, fill, needed = () => true) {
+  opener.addEventListener('pointerenter', () => { clearTimeout(popTimer); if (pop?.opener !== opener && !pop?.pinned && needed()) popTimer = setTimeout(() => openPop(opener, fill), 250); });
+  opener.addEventListener('pointerleave', leavePop);
+  opener.addEventListener('focus', () => { if (opener.matches(':focus-visible') && pop?.opener !== opener && needed()) openPop(opener, fill); });
+  opener.addEventListener('blur', e => { if (pop?.opener === opener && !pop.pinned && !pop.box.contains(e.relatedTarget)) closePop(); });
+}
+function more(key, text, label, fill) {
+  const b = el('button', 'more', text); b.dataset.key = key; b.fill = fill; b.setAttribute('aria-label', `${label} (${text})`); b.setAttribute('aria-expanded', false); details(b, fill);
+  b.onclick = () => { if (pop?.opener === b && pop.pinned) closePop(); else openPop(b, fill, true); };
+  return b;
+}
+document.addEventListener('pointerdown', e => { if (pop && !pop.box.contains(e.target) && e.target !== pop.opener) closePop(); });
+document.addEventListener('focusin', e => { if (pop && !pop.box.contains(e.target) && e.target !== pop.opener) closePop(); });
+window.addEventListener('scroll', closePop, { passive: true }); window.addEventListener('resize', closePop);
+
+const groups = () => scope === 'turn' ? STEPS : scope === 'merged' ? AFTER : STATES;
+const groupOf = m => scope === 'turn' ? m.action : scope === 'mine' ? m.verdict.state
+  : m.pipeline === 'failed' ? 'failed' : m.pipeline === 'success' ? 'passed' : ['running', 'pending', 'created', 'preparing', 'waiting_for_resource'].includes(m.pipeline) ? 'running' : 'other';
+const recent = () => (merged || []).filter(m => Date.now() - Date.parse(m.merged) < MERGED_DAYS * 86400000);
+const rowsOf = which => which === 'turn' ? board.rows.filter(m => m.action) : which === 'merged' ? recent() : board.rows;
 function row(m) {
-  const [label, colour, glyph] = groups()[groupOf(m)];
+  const colour = groups()[groupOf(m)][1];
   const li = el('li', 'row'), name = el('div'), title = el('div', 'name'); li.style.setProperty('--rail', `var(--${colour})`);
   const proj = el('span', 'proj', m.project); proj.title = m.project_path;
   title.append(proj, el('span', 'sep', '/'), link(m.url, '', m.title)); title.lastChild.dataset.key = m.url;
-  const sub = el('div', 'sub meta'); sub.append(el('span', '', '!' + m.iid), el('span', '', `${m.source} → ${m.target}`), el('span', '', ago(m.updated)));
-  name.append(title, sub);
+  const sub = el('div', 'sub meta'); sub.append(el('span', '', '!' + m.iid), el('span', '', `${m.source} → ${m.target}`), ...(scope === 'merged' ? [] : [el('span', '', ago(m.updated))]));
+  // The pipeline and approvals have columns of their own, so only say here what those don't show.
+  if (scope !== 'merged' && m.verdict.state === 'ready') sub.append(el('span', 'note-tag ready', 'Ready to merge'));
+  else if (scope !== 'merged' && m.verdict.state === 'blocked' && m.verdict.reason !== 'Pipeline must pass') sub.append(el('span', 'note-tag blocked', m.verdict.reason));
+  name.append(title, sub); details(title.lastChild, () => [el('span', '', m.title)], () => title.scrollWidth > title.clientWidth);
+  const branch = sub.children[1]; branch.className = 'branch'; details(branch, () => [el('span', 'mono', branch.textContent)], () => branch.scrollWidth > branch.clientWidth);
   const [g, c, t] = PIPE[m.pipeline] || ['◷', 'dim', m.pipeline.replaceAll('_', ' ').replace(/^./, x => x.toUpperCase())];
   const pipe = m.pipeline_url ? link(m.pipeline_url, 'pill ' + c) : el('span', c); pipe.append(el('span', 'glyph', g), ' ' + t);
   const pipeCell = el('div'); pipeCell.append(pipe);
-  if (m.failed_jobs.length) {
-    const jobs = el('div', 'jobs'); for (const j of m.failed_jobs.slice(0, 3)) { const a = link(j.url, '', j.name); a.title = 'Open the log of ' + j.name; jobs.append(a); }
-    if (m.failed_jobs.length > 3) jobs.append(el('span', 'dim', m.failed_jobs.length > 5 ? 'and more' : `and ${m.failed_jobs.length - 3} more`)); pipeCell.append(jobs);
+  if (scope === 'merged') {
+    const when = el('span', 'dim', ago(m.merged)); when.title = new Date(m.merged).toLocaleString(); li.append(name, pipeCell, when); return li;
   }
-  const people = el('div', 'people');
-  if (m.approvers.length) {
-    for (const p of m.approvers) { const one = el('span', 'person'); one.append(face(p), el('span', '', p.name)); people.append(one); }
-    if (m.approvals_left) people.append(el('div', 'sub', m.approvals_left + ' more needed'));
-  } else people.append(el('span', 'dim', m.approvals_required ? `None yet (${m.approvals_required} needed)` : 'No one yet'));
-  const last = el('div'); last.append(el('div', 'state ' + colour, glyph + ' ' + (scope === 'turn' ? m.action.text : label)));
-  if (m.verdict.reason) { const why = el('div', 'sub', m.verdict.reason); why.title = m.verdict.reason; last.append(why); }
-  li.append(name, pipeCell, people, last); return li;
+  if (m.failed_jobs.length) {
+    const jobs = m.failed_jobs.map(j => () => { const a = link(j.url, 'job', j.name); a.title = 'Open the log of ' + j.name; return a; });
+    const second = el('div', 'second'); second.append(jobs[0]());
+    // GitLab is asked for 6 at most, so there may be others.
+    if (jobs.length > 1) second.append(more('jobs-' + m.url, '+' + (jobs.length - 1) + (jobs.length > 5 ? ' or more' : ''), 'All failed jobs', () => jobs.map(j => j())));
+    pipeCell.append(second);
+  }
+  const people = el('div', 'people'), approved = el('div'); approved.append(people);
+  const person = p => { const one = el('span', 'person'); one.append(face(p), el('span', 'who', p.name)); return one; };
+  if (m.approvers.length === 1) people.append(person(m.approvers[0]));
+  else if (m.approvers.length) {
+    const faces = el('span', 'faces'); faces.append(...m.approvers.slice(0, 3).map(face));
+    people.append(faces, el('span', 'who', m.approvers[0].name), more('by-' + m.url, '+' + (m.approvers.length - 1), 'Everyone who approved', () => m.approvers.map(person)));
+  } else people.append(el('span', 'dim', 'No one yet'));
+  if (m.approvals_left) approved.append(el('div', 'second', m.approvals_left + ' more needed'));
+  const threads = el('span', 'threads ' + (m.threads ? 'waiting' : 'dim'), m.threads ? m.threads + ' open' : 'None');
+  li.append(name, pipeCell, approved, threads); return li;
 }
 function headline(all, ready) {
   const n = all.length, here = project ? ' in this project' : '';
+  if (scope === 'merged') { const bad = all.filter(m => m.pipeline === 'failed').length; return !n ? 'Nothing merged lately' + here : bad ? `${bad} failed after merging` : `${n} merged in the last two weeks`; }
   if (scope === 'turn') return n ? `${n} merge request${n === 1 ? ' needs' : 's need'} you${here}` : 'Nothing needs you right now';
   return !n ? 'No open merge requests' + here : n === 1 && ready ? 'Your one merge request is ready' : ready === n ? `All ${n} are ready to merge` : `${ready} of ${n} ready to merge`;
 }
@@ -298,9 +392,9 @@ function draw() {
   const whole = rowsOf(scope);
   $('stamp').textContent = `${board.name} · ${auth.host.replace(/^https?:\/\//, '')} · updated ${clock(loadedAt)}` + (board.truncated ? ' · only the most recent are shown' : '');
   // Redraw only when something shown has changed, so a fast refresh doesn't disturb a selection.
-  const now = JSON.stringify([board, scope, filter, project, $('find').value, Math.floor(Date.now() / 60000)]);
+  const now = JSON.stringify([board, merged, scope, filter, project, $('find').value, Math.floor(Date.now() / 60000)]);
   if (now === drawn) return; drawn = now;
-  const focused = document.activeElement?.dataset.key;
+  const focused = document.activeElement?.dataset.key, shownPop = pop && { key: pop.opener.dataset.key, pinned: pop.pinned }; closePop();
   for (const b of $('scopes').children) { const n = rowsOf(b.dataset.scope).length, c = b.lastElementChild; c.hidden = false; c.textContent = n; b.classList.toggle('hot', b.dataset.scope === 'turn' && n > 0); }
   const todo = rowsOf('turn').length; document.title = (todo ? `(${todo}) ` : '') + 'Devboard';
   // Every project with an open merge request, by full path since names can repeat between groups.
@@ -308,17 +402,21 @@ function draw() {
   if (project && !open_.has(project)) open_.set(project, 0);
   projects.set([['', `All projects (${whole.length})`], ...[...open_].sort((a, b) => a[0].localeCompare(b[0])).map(([p, c]) => [p, `${p} (${c})`])], project);
   const all = whole.filter(m => !project || m.project_path === project), G = groups(), keys = Object.keys(G), count = k => all.filter(m => groupOf(m) === k).length;
-  $('headline').textContent = headline(all, all.filter(m => m.verdict.state === 'ready').length);
-  $('last').textContent = scope === 'turn' ? 'What to do' : 'Ready to merge';
+  $('headline').textContent = headline(all, all.filter(m => m.verdict?.state === 'ready').length);
+  $('list').classList.toggle('merged', scope === 'merged');
+  $('cols').replaceChildren(...['Project / merge request', ...(scope === 'merged' ? ['Pipeline after the merge', 'Merged'] : ['Pipeline', 'Approved by', 'Open threads'])].map(t => el('span', '', t)));
   $('bar').replaceChildren(...keys.filter(count).map(k => { const i = el('i', G[k][1]); i.style.flex = count(k); return i; }));
   $('filters').replaceChildren(...[['all', 'All', all.length], ...keys.map(k => [k, G[k][0], count(k)])].map(([k, label, c]) => {
     const b = el('button', '', `${label} ${c}`); b.dataset.key = 'filter-' + k; b.setAttribute('aria-pressed', filter === k); b.onclick = () => { filter = k; draw(); }; return b; }));
   const q = $('find').value.trim().toLowerCase();
   const shown = all.filter(m => (filter === 'all' || groupOf(m) === filter) && (m.project_path + ' / ' + m.project + ' / ' + m.title).toLowerCase().includes(q))
     .sort((a, b) => keys.indexOf(groupOf(a)) - keys.indexOf(groupOf(b)));
-  const empty = all.length ? 'Nothing matches this filter.' : scope === 'turn' ? "You're all caught up. Merge requests appear here when they need a fix, a reply or a merge." : 'Nothing is open here right now.';
+  const empty = all.length ? 'Nothing matches this filter.' : scope === 'turn' ? "You're all caught up. Merge requests appear here when they can be merged or need a fix." : scope === 'merged' ? (merged ? 'Merge requests you merge show up here for two weeks.' : "GitLab didn't send this list. Devboard will try again.") : 'Nothing is open here right now.';
   $('rows').replaceChildren(...(shown.length ? shown.map(row) : [el('li', 'note', empty)]));
-  if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+  const keyed = k => document.querySelector(`[data-key="${CSS.escape(k)}"]`);
+  if (focused) keyed(focused)?.focus();
+  // A refresh must not close what is being read.
+  const again = shownPop?.key && keyed(shownPop.key); if (again?.fill) openPop(again, again.fill, shownPop.pinned);
 }
 function pick(s) {
   scope = s; filter = 'all'; project = ''; for (const b of $('scopes').children) b.setAttribute('aria-pressed', b.dataset.scope === s);
@@ -326,7 +424,7 @@ function pick(s) {
 }
 function open() {
   $('login').hidden = true; $('board').hidden = false; $('error').hidden = $('stale').hidden = true; drawn = ''; showBell();
-  const last = savedLists(); board = last && last.board; loadedAt = last ? last.at : 0;
+  const last = savedLists(); board = last && last.board; merged = last && last.merged; mergedAt = 0; loadedAt = last ? last.at : 0;
   if (!board) { $('headline').textContent = 'Loading merge requests…'; for (const id of ['stamp', 'rows', 'bar', 'filters']) $(id).replaceChildren(); projects.set([['', 'All projects']], ''); for (const b of $('scopes').children) b.lastElementChild.hidden = true; }
   pick('turn'); load(false);
 }
@@ -335,7 +433,7 @@ $('host').oninput = tokenLink;
 $('login').onsubmit = async e => {
   e.preventDefault(); const a = { host: cleanHost(), token: $('token').value.trim() };
   $('go').disabled = true; $('go').textContent = 'Connecting…';
-  try { await get(a); auth = a; forget(); ($('keep').checked ? localStorage : sessionStorage).setItem('devboard', JSON.stringify(a)); $('token').value = ''; open(); }
+  try { await get('board', a); auth = a; forget(); ($('keep').checked ? localStorage : sessionStorage).setItem('devboard', JSON.stringify(a)); $('token').value = ''; open(); }
   catch (err) { showLogin(err instanceof TypeError ? 'The Devboard server is not running. Start it, then try again.' : err.message); }
   finally { $('go').disabled = false; $('go').textContent = 'Connect'; }
 };
@@ -345,12 +443,13 @@ $('find').oninput = () => board && draw();
 $('scopes').onclick = e => { const b = e.target.closest('[data-scope]'); if (b) pick(b.dataset.scope); };
 document.onkeydown = e => {
   const at = document.activeElement;
-  if (!auth || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && pop) { const back = pop.box.contains(at) && pop.opener; closePop(); if (back) back.focus(); closePop(); return; }
+  if (view !== 'gitlab' || !auth || e.ctrlKey || e.metaKey || e.altKey) return;
   if (at === $('find') && e.key === 'Escape') { $('find').value = ''; at.blur(); if (board) draw(); return; }
   if (at.tagName === 'INPUT' || at.closest('.pick ul')) return;
   const k = e.key.toLowerCase(), links = [...document.querySelectorAll('.name a')], i = links.indexOf(at);
   if (k === '/') $('find').focus();
-  else if (k >= '1' && k <= '2' && k.length === 1) pick($('scopes').children[k - 1].dataset.scope);
+  else if (k >= '1' && k <= '3' && k.length === 1) pick($('scopes').children[k - 1].dataset.scope);
   else if (k === 'j') links[Math.min(i + 1, links.length - 1)]?.focus();
   else if (k === 'k') links[Math.max(i - 1, 0)]?.focus();
   else if (k === 'r') { if (!busy) load(true); }
@@ -379,6 +478,128 @@ async function stats() {
   setTimeout(stats, STATS_MS);
 }
 stats();
+
+// Reminders. They belong to this computer, not to GitLab, so signing out keeps them.
+const MINUTE = 60000, KEEP_DONE_MS = 8 * 60 * MINUTE, TIMES = [[15, '15 min'], [30, '30 min'], [60, '1 hour'], [120, '2 hours']];
+// In the app window, the window itself shows reminders, because a page can't put buttons on a notification.
+const native = window.webkit?.messageHandlers?.devboard;
+let view = 'gitlab', reminders = [], snoozing = null, remindersDrawn = '';
+
+const readReminders = () => { try { const r = JSON.parse(localStorage.getItem('devboard.reminders')); return Array.isArray(r) ? r : []; } catch { return []; } };
+// Reads again before each change, so a second tab's changes aren't lost.
+function change(edit) {
+  const next = readReminders(); edit(next);
+  try { localStorage.setItem('devboard.reminders', JSON.stringify(next)); } catch { remindError("This couldn't be saved, because the storage is full."); return false; }
+  reminders = next; drawReminders(); return true;
+}
+const edit = (id, values) => change(all => { const one = all.find(m => m.id === id); if (one) Object.assign(one, values); });
+const remindError = text => { $('remindError').hidden = !text; $('remindError').textContent = text || ''; };
+function moment(t) {
+  const d = new Date(t), day = new Date(), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === day.toDateString()) return 'today at ' + time;
+  day.setDate(day.getDate() + 1); if (d.toDateString() === day.toDateString()) return 'tomorrow at ' + time;
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }) + ' at ' + time;
+}
+function span(ms) { const m = Math.max(1, Math.round(ms / MINUTE)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '') : Math.floor(m / 1440) + (m < 2880 ? ' day' : ' days'); }
+
+// The time buttons, used for new reminders and for snoozing. `save` gets the time that was shown.
+function chooser(label, save, cancel) {
+  const box = el('div'), row = el('div', 'times'), when = el('div', 'when'), date = el('input'), time = el('input'), end = el('div', 'confirm'), preview = el('span', 'preview'), go = el('button', 'go', label);
+  let minutes = 30, shown = 0; const two = n => String(n).padStart(2, '0');
+  row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'When'); preview.setAttribute('aria-live', 'polite');
+  date.type = 'date'; date.setAttribute('aria-label', 'Date'); time.type = 'time'; time.setAttribute('aria-label', 'Time'); when.append(date, time); when.hidden = true;
+  const update = () => {
+    shown = minutes ? Date.now() + minutes * MINUTE : new Date(date.value + 'T' + time.value).getTime();
+    const good = shown > Date.now(), text = good ? 'You will be reminded ' + moment(shown) : Number.isNaN(shown) ? 'Enter a date and a time' : 'That time has passed';
+    if (preview.textContent !== text) preview.textContent = text; preview.className = 'preview ' + (good || Number.isNaN(shown) ? 'dim' : 'blocked'); go.disabled = !good;
+  };
+  const pick = (button, value) => {
+    for (const b of row.children) b.setAttribute('aria-pressed', b === button); minutes = value; when.hidden = !!value;
+    if (!value) { if (!date.value) { const d = new Date(Date.now() + 60 * MINUTE); date.value = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; time.value = `${two(d.getHours())}:${two(d.getMinutes())}`; } date.focus(); }
+    update();
+  };
+  for (const [value, text] of [...TIMES, [0, 'Choose date & time']]) { const b = el('button', '', text); b.type = 'button'; b.onclick = () => pick(b, value); row.append(b); }
+  date.oninput = time.oninput = update; go.type = 'button'; go.onclick = () => { if (!go.disabled && shown > Date.now()) save(shown); else update(); };
+  when.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } };
+  end.append(preview, go); if (cancel) { const b = el('button', '', 'Cancel'); b.type = 'button'; b.onclick = cancel; end.append(b); }
+  box.append(row, when, end); pick(row.children[1], 30); return { box, update, reset: () => { date.value = ''; pick(row.children[1], 30); } };
+}
+
+function cleanLink(text) {
+  if (!text) return ''; const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'https://' + text;
+  try { const u = new URL(full); return /^https?:$/.test(u.protocol) && !/\s/.test(text) ? u.href : null; } catch { return null; }
+}
+const adding = chooser('Add reminder', due => {
+  const title = $('what').value.trim(), url = cleanLink($('where').value.trim());
+  if (!title) { remindError('Say what to remind you about.'); $('what').focus(); return; }
+  if (url === null) { remindError("That link doesn't look right. It should start with https://"); $('where').focus(); return; }
+  remindError(''); if (!change(all => all.push({ id: crypto.randomUUID?.() || Date.now() + '-' + Math.random(), title, url, due, told: false, done: 0 }))) return;
+  $('what').value = $('where').value = ''; adding.reset(); $('what').focus();
+  if (!native && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+});
+$('newTime').append(adding.box);
+$('remind').onsubmit = e => e.preventDefault();
+$('what').onkeydown = $('where').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); adding.box.querySelector('.go').click(); } };
+
+const quiet = id => native?.postMessage(JSON.stringify({ close: id }));
+function finish(id) { if (snoozing?.id === id) snoozing = null; edit(id, { done: Date.now() }); quiet(id); }
+function snooze(id) {
+  const close = () => { snoozing = null; drawReminders(); document.querySelector(`[data-key="when-${CSS.escape(id)}"]`)?.focus(); };
+  snoozing = { id, ...chooser('Remind me then', due => { snoozing = null; edit(id, { due, told: false, done: 0 }); quiet(id); close(); }, close) };
+  drawReminders(); snoozing.box.querySelector('[aria-pressed=true]').focus();
+}
+function reminderRow(m, now) {
+  const due = !m.done && m.due <= now, li = el('li', 'reminder' + (m.done ? ' done' : '')), info = el('div', 'info dim'), acts = el('div', 'acts'); li.dataset.id = m.id;
+  li.style.setProperty('--rail', due ? 'var(--blocked)' : m.done ? 'var(--line)' : 'var(--run)');
+  const act = (key, text, run) => { const b = el('button', '', text); b.dataset.key = key + '-' + m.id; b.setAttribute('aria-label', text + ': ' + m.title); b.onclick = run; acts.append(b); };
+  if (m.done) { info.append(`Done. Will be removed in ${span(m.done + KEEP_DONE_MS - now)}`); act('undo', 'Undo', () => edit(m.id, { done: 0 })); }
+  else {
+    if (due) info.append(el('span', 'state blocked', 'Due'), ` ${moment(m.due)}, ${span(now - m.due)} ago`); else info.append(`${moment(m.due).replace(/^./, c => c.toUpperCase())}, in ${span(m.due - now)}`);
+    act('when', due ? 'Snooze' : 'Change time', () => snooze(m.id)); act('done', 'Done', () => finish(m.id));
+  }
+  if (m.url) info.append(' · ', link(m.url, '', m.url.replace(/^https?:\/\//, '').replace(/\/$/, '')));
+  li.append(el('div', 'title', m.title), acts, info); if (snoozing?.id === m.id) { snoozing.box.className = 'chooser'; li.append(snoozing.box); } return li;
+}
+function drawReminders() {
+  const now = Date.now(), dueNow = reminders.filter(m => !m.done && m.due <= now);
+  $('dueCount').hidden = !dueNow.length; $('dueCount').textContent = dueNow.length; document.querySelector('[data-view=reminders]').setAttribute('aria-label', 'Reminders' + (dueNow.length ? `, ${dueNow.length} due` : ''));
+  // While a time is being chosen, only a real change redraws, or typing a date would be interrupted.
+  const key = JSON.stringify([reminders, dueNow.length, snoozing?.id, snoozing ? 0 : Math.floor(now / 10000)]); if (key === remindersDrawn) return; remindersDrawn = key;
+  const at = document.activeElement, focused = at?.dataset.key, rank = m => m.done ? 2 : m.due <= now ? 0 : 1;
+  const all = [...reminders].sort((a, b) => rank(a) - rank(b) || (a.done ? b.done - a.done : a.due - b.due));
+  $('reminderList').replaceChildren(...(all.length ? all.map(m => reminderRow(m, now)) : [el('li', 'note', 'No reminders yet. Add one above and Devboard will tell you when it is time.')]));
+  if (snoozing?.box.contains(at)) at.focus(); else if (focused) $('reminderList').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+// Called by a notification's buttons, in the app window too.
+function onReminder(id, what) {
+  if (what === 'done') { finish(id); return; }
+  show('reminders'); const m = reminders.find(r => r.id === id); if (!m || m.done) return;
+  if (what === 'snooze') snooze(id); document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
+}
+function notifyReminder(id, title, body) {
+  if (native) { native.postMessage(JSON.stringify({ id, title, body })); return; }
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try { const n = new Notification(title, { body, tag: 'reminder-' + id }); n.onclick = () => { window.focus(); if (id) onReminder(id); else show('reminders'); n.close(); }; } catch { /* this browser only allows them from a service worker */ }
+}
+function checkReminders(starting) {
+  const now = Date.now(); reminders = readReminders();
+  if (reminders.some(m => m.done && now - m.done >= KEEP_DONE_MS)) change(all => all.splice(0, all.length, ...all.filter(m => !m.done || now - m.done < KEEP_DONE_MS)));
+  const due = reminders.filter(m => !m.done && !m.told && m.due <= now);
+  if (due.length && change(all => { for (const m of all) if (due.some(d => d.id === m.id)) m.told = true; })) {
+    const late = m => (starting === true || now - m.due > 2 * MINUTE ? 'Missed: it was due ' : 'Due ') + moment(m.due);
+    if (due.length > 3) notifyReminder('', `${due.length} reminders are due`, due.map(m => m.title).join('\n')); else for (const m of due) notifyReminder(m.id, m.title, late(m));
+  }
+  drawReminders(); if (view === 'reminders') { adding.update(); snoozing?.update(); }
+}
+function show(name) {
+  view = name; closePop(); $('gitlab').hidden = name !== 'gitlab'; $('reminders').hidden = name !== 'reminders';
+  for (const b of $('rail').children) if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  scrollTo(0, 0); if (name === 'reminders') { adding.update(); drawReminders(); }
+}
+$('rail').onclick = e => { const b = e.target.closest('[data-view]'); if (b) show(b.dataset.view); };
+$('reminders').onkeydown = e => { if (e.key === 'Escape' && snoozing?.box.contains(e.target)) { e.stopPropagation(); const id = snoozing.id; snoozing = null; drawReminders(); document.querySelector(`[data-key="when-${CSS.escape(id)}"]`)?.focus(); } };
+window.addEventListener('storage', e => { if (e.key === 'devboard.reminders') { reminders = readReminders(); drawReminders(); } });
+checkReminders(true); setInterval(checkReminders, 1000);
 // The app window has no tabs to keep a sign-in in, so there it is remembered unless you say otherwise.
 if (/ Devboard\//.test(navigator.userAgent)) $('keep').checked = true;
 auth = saved(); if (auth) { $('host').value = auth.host; open(); } else showLogin();

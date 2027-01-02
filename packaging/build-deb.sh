@@ -25,6 +25,7 @@ Architecture: amd64
 Maintainer: devboard <root@localhost>
 Installed-Size: $(du -sk "$root/pkg/usr" | cut -f1)
 Depends: libc6 (>= 2.34), xdg-utils, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 (>= 2.44)
+Recommends: gir1.2-ayatanaappindicator3-0.1
 Conflicts: mrg
 Replaces: mrg
 Section: devel

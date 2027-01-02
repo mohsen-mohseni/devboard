@@ -1,10 +1,15 @@
 #!/usr/bin/python3
-"""Devboard in its own window. Starts the server, shows its page, and stops it when the window closes.
+"""Devboard in its own window. Starts the server and shows its page.
 
-Options such as --allow-http are passed on to the server.
+Closing the window leaves Devboard running behind its icon in the top bar, so notifications keep coming.
+On a desktop without such icons, closing the window stops it. --hidden starts without the window; other
+options, such as --allow-http, are passed on to the server.
 """
 import ctypes
+import json
 import os
+import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -16,11 +21,23 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
 
+try:
+    gi.require_version("AyatanaAppIndicator3", "0.1")
+    from gi.repository import AyatanaAppIndicator3 as Indicator
+except (ValueError, ImportError):
+    Indicator = None
+
 # Fixed, because the page's saved sign-in and settings belong to this address.
 PORT = 4717
 URL = f"http://localhost:{PORT}"
 SERVER = os.environ.get("DEVBOARD_SERVER", "/usr/bin/devboard")
 PR_SET_PDEATHSIG = 1
+NOTES = "org.freedesktop.Notifications"
+NOTES_PATH = "/org/freedesktop/Notifications"
+HIDDEN = "--hidden" in sys.argv
+SERVER_OPTIONS = [a for a in sys.argv[1:] if a != "--hidden"]
+# The top bar may appear a while after the apps that start with the desktop.
+ICON_WAIT_S = 20
 
 
 def private_dir(base):
@@ -43,21 +60,93 @@ def open_outside(uri):
 class App(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="io.github.mohsen_mohseni.Devboard")
-        self.window = self.view = self.server = None
+        self.window = self.view = self.server = self.icon = None
         self.output = ""
         self.closing = False
+        self.bus = None
+        self.notes_can = []
+        self.notes = {}  # A reminder's id by the desktop's number for its notification.
 
     def do_activate(self):
         if self.window:
-            self.window.present()
+            self.show()
             return
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", self.prefers_dark())
         self.window = Gtk.ApplicationWindow(application=self, title="Devboard", icon_name="devboard")
         screen = Gdk.Display.get_default().get_monitor(0).get_workarea()
+        # The size it returns to when un-maximized.
         self.window.set_default_size(min(1500, screen.width - 80), min(920, screen.height - 80))
+        self.window.maximize()
         self.window.add(self.make_view())
-        self.window.show_all()
+        self.window.connect("delete-event", self.on_close)
+        self.make_icon()
+        if HIDDEN and self.icon:
+            GLib.timeout_add_seconds(ICON_WAIT_S, self.show_without_icon)
+        else:
+            self.show()
         self.start_server()
+
+    def show(self, *_):
+        self.window.show_all()
+        self.window.present()
+
+    def has_icon(self):
+        return bool(self.icon and self.icon.get_property("connected"))
+
+    def show_without_icon(self):
+        """Without an icon there would be no way to reach a hidden window."""
+        if not self.has_icon():
+            self.show()
+        return False
+
+    def on_close(self, *_):
+        if not self.has_icon():
+            return False
+        self.window.hide()
+        return True
+
+    def make_icon(self):
+        if not Indicator:
+            return
+        self.icon = Indicator.Indicator.new("devboard", "devboard", Indicator.IndicatorCategory.APPLICATION_STATUS)
+        self.icon.set_title("Devboard")
+        menu = Gtk.Menu()
+        opener = Gtk.MenuItem(label="Open Devboard")
+        opener.connect("activate", self.show)
+        starter = Gtk.CheckMenuItem(label="Start when I log in", active=os.path.exists(self.autostart_file()))
+        starter.connect("toggled", self.on_autostart)
+        quitter = Gtk.MenuItem(label="Quit")
+        quitter.connect("activate", lambda *_: self.quit())
+        for item in (opener, starter, Gtk.SeparatorMenuItem(), quitter):
+            menu.append(item)
+        menu.show_all()
+        self.icon.set_menu(menu)
+        self.icon.set_status(Indicator.IndicatorStatus.ACTIVE)
+
+    @staticmethod
+    def autostart_file():
+        return os.path.join(GLib.get_user_config_dir(), "autostart", "devboard.desktop")
+
+    def on_autostart(self, item):
+        path = self.autostart_file()
+        if not item.get_active():
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(
+                "[Desktop Entry]\nType=Application\nName=Devboard\nIcon=devboard\n"
+                f"Exec={shlex.join(['devboard-app', '--hidden', *SERVER_OPTIONS])}\n"
+            )
+
+    def on_title(self, *_):
+        """The page's title starts with how many merge requests need you, such as "(4) Devboard"."""
+        title = self.view.get_title() or "Devboard"
+        self.window.set_title(title)
+        if self.icon:
+            count = re.match(r"\((\d+)\)", title)
+            self.icon.set_label(count[1] if count else "", "99")
 
     @staticmethod
     def prefers_dark():
@@ -75,7 +164,10 @@ class App(Gtk.Application):
         context = WebKit2.WebContext.new_with_website_data_manager(data)
         context.set_cache_model(WebKit2.CacheModel.DOCUMENT_VIEWER)
         context.connect("initialize-notification-permissions", self.allow_notifications)
-        self.view = WebKit2.WebView.new_with_context(context)
+        manager = WebKit2.UserContentManager()
+        manager.register_script_message_handler("devboard")
+        manager.connect("script-message-received::devboard", self.on_message)
+        self.view = WebKit2.WebView(web_context=context, user_content_manager=manager)
         settings = self.view.get_settings()
         settings.set_user_agent_with_application_details("Devboard", "1")
         # So that clicking a notification can open its merge request.
@@ -85,8 +177,63 @@ class App(Gtk.Application):
         self.view.connect("permission-request", self.on_permission)
         self.view.connect("web-process-terminated", lambda *_: self.fail("The part that draws the page ended unexpectedly."))
         self.view.connect("context-menu", self.on_context_menu)
-        self.view.connect("notify::title", lambda *_: self.window.set_title(self.view.get_title() or "Devboard"))
+        self.view.connect("notify::title", self.on_title)
         return self.view
+
+    def on_message(self, _manager, result):
+        """The page asks to show a reminder, or to take back one that was dealt with in the list."""
+        message = json.loads(result.get_js_value().to_string())
+        if "close" in message:
+            for number in [n for n, reminder in self.notes.items() if reminder == message["close"]]:
+                self.notes.pop(number)
+                self.call_notes("CloseNotification", GLib.Variant("(u)", (number,)))
+            return
+        if not self.connect_notes():
+            return
+        reminder, body = message["id"], message["body"]
+        actions = ["default", "Open"] + (["snooze", "Snooze", "done", "Done"] if reminder else [])
+        if "body-markup" in self.notes_can:
+            body = GLib.markup_escape_text(body)
+        hints = {"desktop-entry": GLib.Variant("s", "devboard")}
+        args = ("Devboard", 0, "devboard", message["title"], body, actions if "actions" in self.notes_can else [], hints, -1)
+
+        def shown(bus, answer):
+            try:
+                self.notes[bus.call_finish(answer).unpack()[0]] = reminder
+            except GLib.Error as e:
+                print(f"devboard: couldn't show a notification: {e.message}", file=sys.stderr)
+
+        self.call_notes("Notify", GLib.Variant("(susssasa{sv}i)", args), shown)
+
+    def call_notes(self, method, args, done=None):
+        self.bus.call(NOTES, NOTES_PATH, NOTES, method, args, None, Gio.DBusCallFlags.NONE, 5000, None, done)
+
+    def connect_notes(self):
+        if self.bus:
+            return True
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            can = bus.call_sync(NOTES, NOTES_PATH, NOTES, "GetCapabilities", None, None, Gio.DBusCallFlags.NONE, 2000)
+        except GLib.Error as e:
+            print(f"devboard: this desktop shows no notifications: {e.message}", file=sys.stderr)
+            return False
+        self.bus, self.notes_can = bus, can.unpack()[0]
+        for signal_name in ("ActionInvoked", "NotificationClosed"):
+            bus.signal_subscribe(NOTES, NOTES, signal_name, NOTES_PATH, None, Gio.DBusSignalFlags.NONE, self.on_note)
+        return True
+
+    def on_note(self, _bus, _sender, _path, _interface, name, args):
+        number, what = args.unpack()
+        # The signal goes to every program, so ignore notifications that aren't ours.
+        if number not in self.notes:
+            return
+        reminder = self.notes.pop(number)
+        if name == "NotificationClosed":
+            return
+        if what != "done":
+            self.show()
+        call = f"onReminder({json.dumps(reminder)}, {json.dumps(what)})"
+        self.view.evaluate_javascript(call, -1, None, None, None, None)
 
     @staticmethod
     def allow_notifications(context):
@@ -125,7 +272,7 @@ class App(Gtk.Application):
         prctl = ctypes.CDLL(None).prctl
         try:
             self.server = subprocess.Popen(
-                [SERVER, "--port", str(PORT), "--whole-group", *sys.argv[1:]],
+                [SERVER, "--port", str(PORT), "--whole-group", *SERVER_OPTIONS],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
@@ -154,6 +301,7 @@ class App(Gtk.Application):
         if self.closing:
             return
         self.closing = True
+        self.show()
         box = Gtk.MessageDialog(
             transient_for=self.window, modal=True, message_type=Gtk.MessageType.ERROR,
             buttons=Gtk.ButtonsType.CLOSE, text="Devboard has stopped",

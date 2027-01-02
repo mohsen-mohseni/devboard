@@ -23,32 +23,42 @@ When you have merge requests open in several projects, finding out where each on
 Is the pipeline green? Who has approved? Is something blocking it, and is that something you?
 
 Devboard puts the answers in one window. For every open merge request you created, it shows the pipeline, who approved,
-and either the next step for you or what it is waiting for.
+how many threads are open, and whether it can be merged.
 
 ## Features
 
-- **Your turn.** Only the merge requests you can act on now, each with the step to take: merge it, resolve conflicts,
-  fix the pipeline or resolve threads. Drafts are left out.
-- **Created by me.** Everything you have open, sorted into ready, needs work and waiting, with the reason.
+- **Your turn.** Only the merge requests you can merge now or need to fix. Drafts are left out, and open threads count
+  only when the project won't merge until they are resolved.
+- **Created by me.** Everything you have open, with its pipeline, approvals and number of open threads.
+- **Recently merged.** What you merged in the last two weeks, and whether the pipeline passed afterwards.
+- **Runs in the background.** Close the window and Devboard stays in the top bar, with the number of merge requests that
+  need you. It can start when you log in.
 - **Failed jobs by name.** Each one links straight to its log.
-- **Desktop notifications.** When a merge request is approved or becomes ready, or its pipeline fails.
+- **Desktop notifications.** When a merge request is approved or becomes ready, or its pipeline fails before or after
+  the merge.
+- **Reminders.** Write what to remember, add a link if you like, and pick a time. The notification has **Snooze** and
+  **Done** buttons. Reminders work without GitLab and stay on your computer.
 - **Works offline.** The last list stays on screen, marked with its time, until GitLab can be reached again.
 - **Quick to use.** Filter by project or state, search, or do it all from the keyboard.
 - **Open about its cost.** The status bar shows the CPU, memory and network that Devboard itself uses.
 - **Light and dark.** Follows your desktop.
 
-<img src="docs/images/created-by-me.png" alt="The Created by me tab, sorted into ready, needs work and waiting" width="900">
+<img src="docs/images/created-by-me.png" alt="The Created by me tab, with pipelines, approvals and open threads" width="900">
+
+<img src="docs/images/recently-merged.png" alt="The Recently merged tab, with the pipeline that ran after each merge" width="900">
+
+<img src="docs/images/reminders.png" alt="The Reminders screen, with one reminder due, two upcoming and one done" width="900">
 
 ## Install
 
 You need Ubuntu 22.04 or newer on a 64-bit Intel or AMD computer.
 
-1. Download `devboard_0.5.0_amd64.deb` from [Releases](https://github.com/mohsen-mohseni/devboard/releases).
+1. Download `devboard_0.6.0_amd64.deb` from [Releases](https://github.com/mohsen-mohseni/devboard/releases).
    If it isn't there yet, [build it from source](#build-from-source).
 2. In the folder you downloaded it to, run:
 
    ```sh
-   sudo apt install ./devboard_0.5.0_amd64.deb
+   sudo apt install ./devboard_0.6.0_amd64.deb
    ```
 
 3. Open **Devboard** from your apps.
@@ -70,7 +80,7 @@ If the link doesn't work on your version of GitLab, open **The link didn't work?
 
 | Key | Action |
 |---|---|
-| `1` `2` | Switch tabs |
+| `1` `2` `3` | Switch tabs |
 | `J` `K` | Move down or up the list |
 | `Enter` | Open the merge request in your browser |
 | `/` | Find a project or title |
@@ -95,7 +105,12 @@ Devboard also refreshes by itself, from every 5 seconds to every hour.
 
 ## Good to know
 
-- Devboard runs while its window is open, and so do its notifications. Closing the window stops it.
+- Closing the window keeps Devboard running, so notifications still arrive. To stop it, choose **Quit** in the menu of its
+  icon in the top bar. On a desktop without such icons, closing the window stops it.
+- To start it with your computer, tick **Start when I log in** in the same menu.
+- A reminder that came due while Devboard was stopped is shown the next time it starts. Completed reminders are deleted
+  after 8 hours.
+- The app window and a browser tab keep separate reminders.
 - It reads your 200 most recently updated merge requests.
 - To use a browser tab instead of the window, run `devboard --open`.
 
@@ -115,16 +130,17 @@ You need Blood 0.0.28 and Clang 16 or newer.
 git clone https://github.com/mohsen-mohseni/devboard.git
 cd devboard
 blood check && blood test   # check the code and run the tests
-packaging/build-deb.sh      # writes dist/devboard_0.5.0_amd64.deb
+packaging/build-deb.sh      # writes dist/devboard_0.6.0_amd64.deb
 ```
 
 ### Project layout
 
 | Path | What it does |
 |---|---|
-| `src/verdict.blood` | Decides whether a merge request is ready, waiting or needs work |
-| `src/action.blood` | Decides your next step |
+| `src/verdict.blood` | Decides whether a merge request is ready, blocked or not ready yet |
+| `src/action.blood` | Decides whether a merge request needs you now |
 | `src/gitlab.blood` | Asks GitLab and prepares the list |
+| `src/merged.blood` | Asks for recently merged requests and their pipelines |
 | `src/usage.blood` | Measures what Devboard itself uses |
 | `src/main.blood` | Command line and local server |
 | `src/page.blood` | The interface (HTML, CSS and JavaScript) |

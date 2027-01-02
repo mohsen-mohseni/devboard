@@ -1,0 +1,32 @@
+namespace devboard
+
+priv const LIST: str = r#"{"data":{"currentUser":{"mrs":{"nodes":[{"iid":"7","title":"A","webUrl":"https://gl.test/g/p/-/merge_requests/7","sourceBranch":"a","targetBranch":"main","mergedAt":"2026-12-30T10:00:00Z","mergeCommitSha":"abc","diffHeadSha":"def","project":{"name":"p","fullPath":"g/p"}},{"iid":"8","title":"B","webUrl":"https://gl.test/g/p/-/merge_requests/8","sourceBranch":"b","targetBranch":"main","mergedAt":"2026-12-29T10:00:00Z","mergeCommitSha":null,"diffHeadSha":"fed","project":{"name":"p","fullPath":"g/p"}}]}}}}"#
+
+test "the pipelines of merged commits are asked for together" {
+    let reply = std.json.decode<MergedReply>(LIST)?
+    let .Some(data) = reply.data else { assert false; return }
+    let .Some(user) = data.current_user else { assert false; return }
+    let .Some(page) = user.mrs else { assert false; return }
+    let query = after_query(page.nodes)
+    assert query.contains(r#"p0: project(fullPath: "g/p") { pipelines(sha: "abc", ref: "main""#)
+    assert query.contains(r#"p1: project(fullPath: "g/p") { pipelines(sha: "fed""#)
+}
+
+test "pipelines are found by alias, and a project may be gone" {
+    let reply = std.json.decode<AfterReply>(r#"{"data":{"p0":{"pipelines":{"nodes":[{"status":"FAILED","path":"/g/p/-/pipelines/1"}]}},"p1":null}}"#)?
+    let .Some(data) = reply.data else { assert false; return }
+    assert data.lookup("p0") is .Some(.Some(p)) && p.pipelines is .Some(found) && found.nodes[0].status == "FAILED"
+    assert data.lookup("p1") is .Some(.None)
+}
+
+test "nothing merged is an empty list, and a GitLab error is reported" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/api/graphql", 200, r#"{"data":{"currentUser":{"mrs":{"nodes":[]}}}}"#)
+        assert fetch_merged("https://gl.test", "t", Traffic.new())?.rows.is_empty()
+    }
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/api/graphql", 200, r#"{"errors":[{"message":"Timeout"}]}"#)
+        let message = try { let _ = fetch_merged("https://gl.test", "t", Traffic.new())?; "" } catch { r => r.message.clone() }
+        assert message.contains("Timeout")
+    }
+}

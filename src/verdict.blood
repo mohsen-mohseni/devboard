@@ -38,7 +38,7 @@ pub fn judge(status: str, pipeline: str, left: u64) -> Verdict {
         "BLOCKED_STATUS" | "MERGE_REQUEST_BLOCKED" => waiting("Blocked by another merge request"),
         "CI_MUST_PASS" => blocked("Pipeline must pass"),
         "DRAFT_STATUS" => blocked("Still a draft"),
-        "DISCUSSIONS_NOT_RESOLVED" => blocked("Unresolved threads"),
+        "DISCUSSIONS_NOT_RESOLVED" => blocked("Threads must be resolved"),
         "CONFLICT" | "BROKEN_STATUS" => blocked("Merge conflicts"),
         "NEED_REBASE" => blocked("Needs a rebase"),
         "REQUESTED_CHANGES" => blocked("Changes requested"),

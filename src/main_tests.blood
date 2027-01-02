@@ -8,7 +8,7 @@ priv fn board_status(path: str, headers: str) -> u16 {
 /// Runs [[board_response]] on its own, the way a worker does.
 priv layer BoardApp: http.App needs { http.Client } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/api/board", 1)? }
-    fn handle(mut req: http.Request) -> http.Response { board_response(req, false, Traffic.new()) }
+    fn handle(mut req: http.Request) -> http.Response { board_response(req, false, false, Traffic.new()) }
 }
 
 test "the page is served with a strict policy and Devboard's mark" {

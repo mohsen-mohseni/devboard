@@ -1,32 +1,19 @@
-/// Decides what the signed-in person should do next about a merge request, if anything.
+/// Decides whether a merge request needs its author now.
 namespace devboard
 
-/// `kind` is `merge`, `fix` or `reply`.
-@derive(std.Json, Eq, Show)
-pub struct Action { pub kind: str, pub text: str }
-
-priv fn act(kind: str, text: str) -> Option<Action> {
-    .Some(Action { kind: kind.clone(), text: text.clone() })
-}
-
-/// The next step for the author. A draft asks for nothing: it isn't finished yet.
-/// `status` and `pipeline` are GitLab's names, as in [[judge]]. `unresolved` counts open threads.
-pub fn next_action(draft: bool, status: str, pipeline: str, unresolved: u64) -> Option<Action> {
-    if draft { return .None }
-    if status == "CONFLICT" { return act("fix", "Resolve conflicts") }
-    if pipeline == "FAILED" && status != "MERGEABLE" { return act("fix", "Fix the pipeline") }
-    if status == "REQUESTED_CHANGES" { return act("fix", "Make the requested changes") }
-    if unresolved == 1 { return act("reply", "Resolve 1 thread") }
-    if unresolved > 1 { return act("reply", "Resolve $unresolved threads") }
+/// `merge`, `fix`, or empty when there is nothing for the author to do. A draft asks for nothing: it
+/// isn't finished yet. Open threads count only when the project won't merge until they are resolved.
+/// `status` and `pipeline` are GitLab's names, as in [[judge]].
+pub fn next_action(draft: bool, status: str, pipeline: str) -> str {
+    if draft { return "" }
+    if pipeline == "FAILED" && status != "MERGEABLE" { return "fix" }
     match status {
-        "MERGEABLE" => act("merge", "Merge it"),
-        "NEED_REBASE" => act("fix", "Rebase it"),
-        "DISCUSSIONS_NOT_RESOLVED" => act("reply", "Resolve threads"),
+        "MERGEABLE" => "merge",
+        "CONFLICT" | "REQUESTED_CHANGES" | "NEED_REBASE" | "DISCUSSIONS_NOT_RESOLVED" => "fix",
         "CI_MUST_PASS" => match pipeline {
-            "MANUAL" => act("fix", "Start the manual jobs"),
-            "CANCELED" | "SKIPPED" | "" => act("fix", "Run the pipeline"),
-            _ => .None,
+            "MANUAL" | "CANCELED" | "SKIPPED" | "" => "fix",
+            _ => "",
         },
-        _ => .None,
+        _ => "",
     }
 }

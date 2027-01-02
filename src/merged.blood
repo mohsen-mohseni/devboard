@@ -1,0 +1,124 @@
+/// Reads the merge requests merged last, and how the pipeline of the branch they went into ended.
+namespace devboard
+
+/// How many to read. The page shows the ones from the last two weeks.
+priv const MERGED_COUNT: u64 = 15
+
+@derive(std.Json)
+priv struct MergedReply { data: Option<MergedData>, errors: Option<Vec<Problem>> }
+
+@derive(std.Json)
+priv struct MergedData {
+    @std.Json(rename_all: "camelCase") current_user: Option<MergedUser>,
+}
+
+@derive(std.Json)
+priv struct MergedUser { mrs: Option<MergedNodes> }
+
+@derive(std.Json)
+priv struct MergedNodes { nodes: Vec<MergedNode> }
+
+@derive(std.Json)
+priv struct MergedNode {
+    @std.Json(rename_all: "camelCase") iid: str,
+    title: str,
+    web_url: str,
+    source_branch: str,
+    target_branch: str,
+    merged_at: Option<str>,
+    merge_commit_sha: Option<str>,
+    diff_head_sha: Option<str>,
+    project: Project,
+}
+
+/// Projects by the alias they were asked for with: `p0`, `p1` and so on.
+@derive(std.Json)
+priv struct AfterReply { data: Option<Map<str, Option<AfterProject>>>, errors: Option<Vec<Problem>> }
+
+@derive(std.Json)
+priv struct AfterProject { pipelines: Option<AfterNodes> }
+
+@derive(std.Json)
+priv struct AfterNodes { nodes: Vec<AfterPipeline> }
+
+@derive(std.Json)
+priv struct AfterPipeline { status: str, path: Option<str> }
+
+@derive(std.Json)
+pub struct MergedRow {
+    pub project: str,
+    pub project_path: str,
+    pub iid: str,
+    pub title: str,
+    pub url: str,
+    pub source: str,
+    pub target: str,
+    pub merged: str,
+    /// Lower-case status of the newest pipeline on `target` for the merged commit, or empty.
+    pub pipeline: str,
+    pub pipeline_url: str,
+}
+
+@derive(std.Json)
+pub struct Merged { pub rows: Vec<MergedRow> }
+
+priv fn refuse_problems(errors: Option<Vec<Problem>>) fails { Refused } {
+    if errors is .Some(problems) && problems.len() > 0 {
+        fail Refused { status: 502, message: "GitLab couldn't answer: ${problems[0].message}" }
+    }
+}
+
+/// Asks for the pipelines of every merged commit at once.
+priv fn after_query(nodes: Vec<MergedNode>) -> str {
+    let query = "query {"
+    for i in 0..nodes.len() {
+        let n = nodes[i]
+        // A fast-forward merge has no commit of its own: the last commit of the branch went in as it was.
+        let sha = n.merge_commit_sha ?? n.diff_head_sha ?? ""
+        if sha.is_empty() { continue }
+        query.push(" p$i: project(fullPath: ${std.json.encode(n.project.full_path)}) { pipelines(sha: ${std.json.encode(sha)}, ref: ${std.json.encode(n.target_branch)}, first: 1) { nodes { status path } } }")
+    }
+    query.push(" }")
+    query
+}
+
+/// The merge requests by the owner of `token` that were merged last, newest first.
+pub fn fetch_merged(host: str, token: str, traffic: Traffic) -> Merged needs { http.Client } fails { Refused } {
+    let first = ask<MergedReply>(host, token, "query { currentUser { mrs: authoredMergeRequests(state: merged, first: $MERGED_COUNT, sort: MERGED_AT_DESC) { nodes { iid title webUrl sourceBranch targetBranch mergedAt mergeCommitSha diffHeadSha project { name fullPath } } } } }", traffic)?
+    refuse_problems(first.errors)?
+    let merged = Merged { rows: [] }
+    let .Some(data) = first.data else { return merged }
+    let .Some(user) = data.current_user else { return merged }
+    let .Some(page) = user.mrs else { return merged }
+    if page.nodes.is_empty() { return merged }
+    let query = after_query(page.nodes)
+    let after: Map<str, Option<AfterProject>> = Map.new()
+    if query.contains("project(") {
+        let second = ask<AfterReply>(host, token, query, traffic)?
+        refuse_problems(second.errors)?
+        if second.data is .Some(found) { after = found.clone() }
+    }
+    let origin = origin_of(host)
+    for i in 0..page.nodes.len() {
+        let n = page.nodes[i]
+        let run = ""
+        let run_url = ""
+        if after.lookup("p$i") is .Some(.Some(project)) && project.pipelines is .Some(found) && found.nodes.len() > 0 {
+            run = std.text.ascii_lower_str(found.nodes[0].status)
+            if found.nodes[0].path is .Some(path) { run_url = "$origin$path" }
+        }
+        merged.rows.push(MergedRow {
+            project: n.project.name.clone(),
+            project_path: n.project.full_path.clone(),
+            iid: n.iid.clone(),
+            title: n.title.clone(),
+            url: n.web_url.clone(),
+            source: n.source_branch.clone(),
+            target: n.target_branch.clone(),
+            merged: n.merged_at.clone() ?? "",
+            pipeline: run,
+            pipeline_url: run_url,
+        })
+    }
+    merged
+}

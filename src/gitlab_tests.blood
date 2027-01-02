@@ -49,7 +49,8 @@ test "failed jobs are named and linked, without the ones allowed to fail" {
         let row = fetch_board("https://gl.test/git", "t", Traffic.new())?.rows[0].clone()
         assert row.failed_jobs == [Job { name: "unit-tests", url: "https://gl.test/git/g/p/-/jobs/1" }]
         assert row.pipeline_url == "https://gl.test/git/g/p/-/pipelines/5"
-        assert row.action == .Some(Action { kind: "fix", text: "Fix the pipeline" })
+        assert row.action == "fix"
+        assert row.threads == 2
     }
 }
 
